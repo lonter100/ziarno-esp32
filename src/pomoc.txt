@@ -147,7 +147,9 @@ myip	( -- adres ) wlasny adres po wifi j, 0 = brak polaczenia
 udp>	( bufor n adres port -- wynik ) wyslij UDP (do 200 B, port zrodlowy 4000): 0 ok, 1 brak polaczenia, 2 adresat nie odpowiada (ARP), 3 zajete
 udp<	( bufor -- n ) odebrany datagram do bufora (do 200 B), -1 gdy nic nie ma; nadawca: udpod
 udpod	( -- adres port ) nadawca ostatniego datagramu z udp<
-wget	wget URL  pobierz http:// albo https:// (TLS 1.2 RSA+AES-GCM, bez sprawdzania certyfikatu), wypisz kod i tresc; wget t = test kryptografii; slowo PED: ( url -- adres n ) tresc w pamieci do nastepnego wget, n < 0 blad: -1 brak sieci, -2 DNS, -3 TCP, -4 TLS, -5 czas, -6 zajete, -7 pliki, -8 adres, -kod HTTP
+wget	wget URL  pobierz http:// albo https:// (TLS 1.2 ECDHE X25519 lub RSA, AES-GCM; podpis serwera sprawdzany, certyfikat nie - patrz tlspin), wypisz kod i tresc; wget t = test kryptografii; slowo PED: ( url -- adres n ) tresc w pamieci do nastepnego wget, n < 0 blad: -1 brak sieci, -2 DNS, -3 TCP, -4 TLS, -5 czas, -6 zajete, -7 pliki, -8 adres, -9 inny klucz niz tlspin, -kod HTTP
+tlspin	( adres | 0 -- ) przypnij klucz serwera dla nastepnego polaczenia HTTPS: 32 B SHA-256 modulu RSA (jak z tlskey); inny klucz = blad -9 przed wyslaniem zapytania
+tlskey	( -- adres ) 32 B SHA-256 klucza RSA ostatniego serwera HTTPS (do tlspin)
 sh	( napis -- ) wykonaj polecenie powloki, np. s" wifi j" sh
 fread	( bufor napis -- n ) wczytaj plik, -1 gdy brak
 fwrite	( bufor n napis -- ) zapisz plik
@@ -164,6 +166,7 @@ mv	mv a b  zmien nazwe
 df	zajete i wolne miejsce
 save	save plik  linie az do samotnej kropki
 rx	rx plik n  odbierz n surowych bajtow (tools/put.py)
+tx	tx plik  wyslij plik jako TX n + surowe bajty (tools/get.py)
 pakuj	spakuj pliki zapisane bez kompresji
 vi	vi plik  edytor; ^S zapis ^Q wyjscie ^R uruchom ^F szukaj ^G linia ^K/^U wytnij/wklej
 ed	ed plik  edytor liniowy: l a i d r w q

@@ -100,18 +100,20 @@
         .equ C1BUSY,    0x3FFD489C      # rdzeń 1 wysyła ekran (eco nie zwalnia zegara)
         .equ HOLDF,     0x3FFD4898      # PĘD: program wstrzymał odświeżanie OLED (hold)
         .equ SYSV,      0x3FFD48A0      # PĘD: sys — 8 komórek przetrwających new/chain
-        .equ DICT,      0x3FFD8000      # słownik PĘD-u: 256 x {nazwa[8], kod, koniec kodu}
-        .equ DMARK,     0x3FFD9000      # przy każdym słowie: {koniec kodu, koniec danych} sprzed niego (forget)
-        .equ NDICT,     256
-        .equ TOPLAST,   0x3FFD9800      # top: poprzednie liczniki CPU (8 słów)
+        .equ DICT,      0x3FFE0800      # słownik PĘD-u: 512 x {nazwa[8], kod, koniec kodu}
+        # 0x3FFE0440..0x3FFE3F20: DRAM wolna po starcie (ROM: 0x3FFE0000..0440 i 0x3FFE3F20..4350;
+        #   sprawdzone wzorem po Wi-Fi, HTTPS, zapisie plików, help, grafice)
+        .equ DMARK,     0x3FFE2800      # przy każdym słowie: {koniec kodu, koniec danych} sprzed niego (forget)
+        .equ NDICT,     512
+        .equ TOPLAST,   0x3FFE3800      # top: poprzednie liczniki CPU (8 słów)
         .equ HIST,      0x3FFDF000      # historia: 16 x 128 B
         .equ LINEBUF,   0x3FFDF800      # linia poleceń (120 znaków)
         .equ LINEMAX,   120
-        .equ KLIT,      0x3FFD9B00      # kompilator: ostatnia liczba {pozycja, wartość, tymcz.}
-        .equ KEYBUF,    0x3FFD9A80      # bufor klawiszy z pd_brk: głowa, ogon, 16 B
+        .equ KLIT,      0x3FFE3B00      # kompilator: ostatnia liczba {pozycja, wartość, tymcz.}
+        .equ KEYBUF,    0x3FFE3A80      # bufor klawiszy z pd_brk: głowa, ogon, 16 B
         .equ STKPAT,    0xA5A5A5A5      # wypełnienie stosu (pomiar zużycia)
-        .equ QUEUES,    0x3FFD9900      # 4 kolejki x {głowa, ogon, 16 słów}
-        .equ LOCNAMES,  0x3FFD9A40      # nazwy zmiennych lokalnych: 8 x 8 B
+        .equ QUEUES,    0x3FFE3900      # 4 kolejki x {głowa, ogon, 16 słów}
+        .equ LOCNAMES,  0x3FFE3A40      # nazwy zmiennych lokalnych: 8 x 8 B
         .equ CANARY,    0x5A17A5A5      # strażnik na dnie stosu zadania
         .equ IDLE,      112             # offset TCB zadania bezczynności
 
@@ -242,6 +244,12 @@ _start:
         movi    a3, 0
         s32i    a3, a2, 0
         s32i    a3, a2, 4
+        movi    a2, TLSP                # TLS: bez pinu, skrót klucza = 0
+        movi    a4, 18
+2:      s32i    a3, a2, 0
+        addi    a2, a2, 4
+        addi    a4, a4, -1
+        bnez    a4, 2b
         movi    a2, TOPLAST
         s32i    a3, a2, 0
         s32i    a3, a2, 4
@@ -2277,6 +2285,7 @@ cmd_core:                               # core — licznik obiegów rdzenia 1
         .include "wpa.S"
         .include "ip.S"
         .include "tls.S"
+        .include "x25519.S"
         .include "net.S"
 
 # ═══ dane ══════════════════════════════════════════════════════════
@@ -2322,6 +2331,7 @@ cmdtab:
         CMD mv,    cmd_mv
         CMD df,    cmd_df
         CMD rx,    cmd_rx
+        CMD tx,    cmd_tx
         CMD pakuj, cmd_pakuj
         CMD forget, cmd_forget
         CMD vi,    cmd_vi
@@ -2419,6 +2429,8 @@ wordtab:
         CMD dsigm, w_dsigm
         CMD dtanh, w_dtanh
         CMDS "t.", w_tdot
+        CMD tlspin, w_tlspin          # (poza zasięgiem n: — B0..DF to pierwsze 48 słów)
+        CMD tlskey, w_tlskey
         .word   0
 
 oled_init_seq:
@@ -2478,6 +2490,7 @@ n_bar:    .asciz "pasek"
 n_led:    .asciz "led"
 n_idle:   .asciz "idle"
 s_nofile: .asciz "brak pliku\n"
+s_txh:    .asciz "TX "
 s_saveh:  .asciz "(koniec: .)\n"
 s_bytes:  .asciz " B\n"
 s_ovf:    .asciz "stos pelny\n"

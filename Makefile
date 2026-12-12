@@ -1,11 +1,11 @@
 # ZIARNO — budowanie: make | make run (RAM, bez zapisu flasha) | make test | make size
-TC    := $(HOME)/.platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32-elf-
+TC    ?= $(HOME)/.platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32-elf-
 PORT  ?= /dev/ttyUSB0
 B     := build
 
 all: $(B)/ziarno.bin size
 
-$(B)/%.o: src/%.S src/ped.S src/ed.S src/pedx.S src/fs.S src/vi.S src/nib.S src/asm.S src/kz.S src/dis.S src/nn.S src/wifi.S src/wpa.S src/ip.S src/tls.S src/net.S src/wifi_tab.inc src/wifi_sek.bin $(B)/kz.inc | $(B)
+$(B)/%.o: src/%.S src/ped.S src/ed.S src/pedx.S src/fs.S src/vi.S src/nib.S src/asm.S src/kz.S src/dis.S src/nn.S src/wifi.S src/wpa.S src/ip.S src/tls.S src/net.S src/x25519.S src/wifi_tab.inc src/wifi_sek.bin $(B)/kz.inc | $(B)
 	$(TC)as --text-section-literals -I src -I $(B) -o $@ $<
 
 # słownik KZ i opisy help spakowane (tools/mkkz.py, wzorzec tools/kz.py)
@@ -27,12 +27,16 @@ flash: $(B)/ziarno.bin
 	esptool --chip esp32 --port $(PORT) write-flash --flash-mode dio 0x1000 $<
 
 # przywrócenie oryginalnego firmware z kopii (esptool read-flash 0 0x400000 backup/flash_4MB.bin)
+BACKUP ?= $(firstword $(wildcard backup/*flash_4MB.bin) backup/flash_4MB.bin)
 restore:
-	esptool --chip esp32 --port $(PORT) write-flash 0 backup/flash_4MB.bin
+	esptool --chip esp32 --port $(PORT) write-flash 0 $(BACKUP)
 
 # testy na płytce z RAM (flash z systemem nietknięty; pliki testowe _t* są usuwane)
 test: $(B)/ziarno.bin
 	python3 tests/run.py
+
+test-szybki: $(B)/ziarno.bin
+	python3 tests/run.py --szybkie
 
 test-pelny: $(B)/ziarno.bin
 	python3 tests/run.py --wolne
@@ -45,4 +49,4 @@ $(B):
 
 clean:
 	rm -rf $(B)
-.PHONY: all size run flash restore clean test test-pelny
+.PHONY: all size run flash restore clean test test-szybki test-pelny

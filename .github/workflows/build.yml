@@ -1,0 +1,41 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TCV: esp-15.2.0_20251204
+      TCF: xtensa-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.xz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: tc
+        with:
+          path: xtensa-esp-elf
+          key: ${{ env.TCV }}
+      - name: Xtensa toolchain (Espressif crosstool-NG)
+        if: steps.tc.outputs.cache-hit != 'true'
+        run: curl -sSL "https://github.com/espressif/crosstool-NG/releases/download/$TCV/$TCF" | tar -xJ
+      - name: esptool
+        run: pip install esptool
+      - name: Build
+        run: make TC=$PWD/xtensa-esp-elf/bin/xtensa-esp32-elf-
+      - name: KZ reference self-check (tools/kz.py round trip)
+        run: |
+          python3 - <<'PY'
+          import sys; sys.path.insert(0, "tools")
+          import kz
+          d = open("src/slownik.txt", "rb").read()
+          for name in ("games/radlib.ped", "games/miastlib.ped", "README.md"):
+              t = open(name, "rb").read()
+              c = kz.compress(t, d)
+              assert kz.decompress(c, d) == t, name
+              print(f"{name}: {len(t)} -> {len(c)} B")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ziarno.bin
+          path: build/ziarno.bin

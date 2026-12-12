@@ -83,6 +83,13 @@ nb_init:
         movi    a11, 0
 .Le\@:
         .endm
+        .macro NEXT                     # wątek: rozkaz następnego półbajtu bez skoku do nb_next
+        NIB
+        movi    a3, nb_tab
+        addx4   a3, a2, a3
+        l32i    a3, a3, 0
+        jx      a3
+        .endm
         .macro NPUSH r
         s32i    \r, a10, 0
         addi    a10, a10, 4
@@ -111,58 +118,58 @@ nb_next:
 nb_dup: addi    a3, a10, -4
         l32i    a2, a3, 0
         NPUSH   a2
-        j       nb_next
+        NEXT
 nb_drop:
         addi    a10, a10, -4
-        j       nb_next
+        NEXT
 nb_swap:
         addi    a3, a10, -8
         l32i    a2, a3, 0
         l32i    a4, a3, 4
         s32i    a4, a3, 0
         s32i    a2, a3, 4
-        j       nb_next
+        NEXT
 nb_over:
         addi    a3, a10, -8
         l32i    a2, a3, 0
         NPUSH   a2
-        j       nb_next
+        NEXT
 nb_add: NPOP    a3
         addi    a4, a10, -4
         l32i    a2, a4, 0
         add     a2, a2, a3
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_sub: NPOP    a3
         addi    a4, a10, -4
         l32i    a2, a4, 0
         sub     a2, a2, a3
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_at:  addi    a4, a10, -4
         l32i    a2, a4, 0
         l32i    a2, a2, 0
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_st:  addi    a10, a10, -8            # ( v adres -- )
         l32i    a2, a10, 0
         l32i    a3, a10, 4
         s32i    a2, a3, 0
-        j       nb_next
+        NEXT
 nb_cat: addi    a4, a10, -4
         l32i    a2, a4, 0
         movi    a3, 0x40000000          # IRAM: tylko słowami — wzorzec c@
         bgeu    a2, a3, 1f
         l8ui    a2, a2, 0
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 1:      movi    a2, 29                  # indeks "c@" w inltab
         j       nb_prim
 nb_cst: addi    a10, a10, -8            # ( v adres -- )
         l32i    a2, a10, 0
         l32i    a3, a10, 4
         s8i     a2, a3, 0
-        j       nb_next
+        NEXT
 nb_eq:  NPOP    a3
         addi    a4, a10, -4
         l32i    a2, a4, 0
@@ -171,7 +178,7 @@ nb_eq:  NPOP    a3
         movi    a6, 0
         movnez  a2, a6, a5
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_lt:  NPOP    a3
         addi    a4, a10, -4
         l32i    a2, a4, 0
@@ -179,50 +186,97 @@ nb_lt:  NPOP    a3
         blt     a2, a3, 1f
         movi    a5, 0
 1:      s32i    a5, a4, 0
-        j       nb_next
+        NEXT
 nb_i:   l32i    a2, a1, 4
         NPUSH   a2
-        j       nb_next
+        NEXT
 nb_lit4:
         NIB
         NPUSH   a2
-        j       nb_next
+        NEXT
 
 nb_esc: movi    a11, 0                  # reszta bajtu pominięta
         l8ui    a2, a8, 0
         addi    a8, a8, 1
-        movi    a3, 0x80
-        bgeu    a2, a3, 1f
-        slli    a2, a2, 4               # słowo użytkownika (kod z wpisu słownika)
+        movi    a3, nb_etab             # bajt -> obsługa (jedna tablica 256 wpisów)
+        addx4   a3, a2, a3
+        l32i    a3, a3, 0
+        jx      a3
+nb_euw: slli    a2, a2, 4               # 00..7F słowo użytkownika (kod z wpisu słownika)
         movi    a3, DICT+8
         add     a2, a2, a3
         l32i    a2, a2, 0
         callx0  a2
-        j       nb_next
-1:      movi    a3, 0xB0
-        bgeu    a2, a3, 2f
-        addi    a2, a2, -0x80
+        NEXT
+nb_epr: addi    a2, a2, -0x80           # 80..AF operacja z inltab (kopia wzorca)
 nb_prim:                                # a2 = indeks w inltab
         movi    a3, NBPRIM
         addx4   a3, a2, a3
         l32i    a3, a3, 0
         callx0  a3
-        j       nb_next
-2:      movi    a3, 0xE0
-        bgeu    a2, a3, 3f
-        addi    a2, a2, -0xB0           # słowo wbudowane: wordtab + k*12 + 8
+        NEXT
+nb_ebi: addi    a2, a2, -0xB0           # B0..DF słowo wbudowane: wordtab + k*12 + 8
         movi    a3, 12
         mull    a2, a2, a3
         movi    a3, wordtab+8
         add     a2, a2, a3
         l32i    a2, a2, 0
         callx0  a2
-        j       nb_next
-3:      addi    a2, a2, -0xE0           # operacje specjalne
-        movi    a3, nb_xtab
-        addx4   a3, a2, a3
-        l32i    a3, a3, 0
-        jx      a3
+        NEXT
+
+# najczęstsze operacje inltab wprost (bez wywołania kopii wzorca)
+        .macro NBOPB lab, op            # ( a b -- a op b )
+\lab:  addi    a10, a10, -4
+        addi    a4, a10, -4
+        l32i    a3, a10, 0
+        l32i    a2, a4, 0
+        \op     a2, a2, a3
+        s32i    a2, a4, 0
+        NEXT
+        .endm
+        .macro NBOPU lab, op, k         # ( a -- a op k )
+\lab:  addi    a4, a10, -4
+        l32i    a2, a4, 0
+        \op     a2, a2, \k
+        s32i    a2, a4, 0
+        NEXT
+        .endm
+        NBOPB   nb_pand, and
+        NBOPB   nb_por, or
+        NBOPB   nb_pxor, xor
+        NBOPB   nb_pmul, mull
+        NBOPB   nb_padd, add
+        NBOPB   nb_psub, sub
+        NBOPU   nb_pinc, addi, 1
+        NBOPU   nb_pdec, addi, -1
+        NBOPU   nb_pm2, slli, 1
+        NBOPU   nb_pd2, srai, 1
+nb_pne: addi    a10, a10, -4
+        addi    a6, a10, -4
+        l32i    a3, a10, 0
+        l32i    a2, a6, 0
+        sub     a4, a2, a3
+        movi    a2, 0
+        movi    a5, 1
+        movnez  a2, a5, a4
+        s32i    a2, a6, 0
+        NEXT
+nb_pgt: addi    a10, a10, -4
+        addi    a6, a10, -4
+        l32i    a3, a10, 0
+        l32i    a2, a6, 0
+        movi    a4, 1
+        blt     a3, a2, 1f
+        movi    a4, 0
+1:      s32i    a4, a6, 0
+        NEXT
+nb_pnot: addi   a6, a10, -4
+        l32i    a2, a6, 0
+        movi    a4, 0
+        movi    a5, 1
+        moveqz  a4, a5, a2
+        s32i    a4, a6, 0
+        NEXT
 
 nb_ucall:                               # ED n16: słowo użytkownika nr n (128+)
         l8ui    a2, a8, 0
@@ -235,7 +289,7 @@ nb_ucall:                               # ED n16: słowo użytkownika nr n (128+
         add     a2, a2, a3
         l32i    a2, a2, 0
         callx0  a2
-        j       nb_next
+        NEXT
 
 nb_lget:                                # E0 off: lokalna z a1 + off*4
         l8ui    a2, a8, 0
@@ -243,21 +297,21 @@ nb_lget:                                # E0 off: lokalna z a1 + off*4
         addx4   a2, a2, a1
         l32i    a2, a2, 0
         NPUSH   a2
-        j       nb_next
+        NEXT
 nb_lset:
         l8ui    a2, a8, 0
         addi    a8, a8, 1
         addx4   a3, a2, a1
         NPOP    a2
         s32i    a2, a3, 0
-        j       nb_next
+        NEXT
 nb_lit8:
         l8ui    a2, a8, 0
         addi    a8, a8, 1
         slli    a2, a2, 24
         srai    a2, a2, 24
         NPUSH   a2
-        j       nb_next
+        NEXT
 nb_lit16:
         l8ui    a2, a8, 0
         l8ui    a3, a8, 1
@@ -266,7 +320,7 @@ nb_lit16:
         srai    a3, a3, 16
         or      a2, a2, a3
         NPUSH   a2
-        j       nb_next
+        NEXT
 nb_lit32:
         l8ui    a2, a8, 0
         l8ui    a3, a8, 1
@@ -280,10 +334,10 @@ nb_lit32:
         or      a2, a2, a3
         addi    a8, a8, 4
         NPUSH   a2
-        j       nb_next
+        NEXT
 nb_jmp: call0   nb_rel                  # F3 rel16
         add     a8, a8, a2
-        j       nb_next
+        NEXT
 nb_jz:  call0   nb_rel                  # F4 rel16: skok gdy wierzchołek = 0
         NPOP    a3
         bnez    a3, 1f
@@ -304,7 +358,7 @@ nb_loop:                                # F5: ( n -- ) ramka {n, i, początek ci
         s32i    a3, a1, 4
         s32i    a8, a1, 8
         s32i    a3, a1, 12
-        j       nb_next
+        NEXT
 nb_endl:                                # F6: i+1; dalej gdy i < n albo n = 0 (bez końca)
         l32i    a2, a1, 4
         addi    a2, a2, 1
@@ -316,15 +370,15 @@ nb_endl:                                # F6: i+1; dalej gdy i < n albo n = 0 (b
         extui   a2, a2, 0, 8
         bnez    a2, nb_next
         call0   pd_brk                  # Ctrl+C / kill1 / stos (co 256 obrotów)
-        j       nb_next
+        NEXT
 2:      addi    a1, a1, 16
-        j       nb_next
+        NEXT
 nb_str: mov     a2, a8                  # F7 tekst\0
         call0   puts
 1:      l8ui    a2, a8, 0
         addi    a8, a8, 1
         bnez    a2, 1b
-        j       nb_next
+        NEXT
 nb_loc: l8ui    a4, a8, 0               # F8 n: lokalne ze stosu (ostatnia z wierzchu)
         addi    a8, a8, 1
         slli    a2, a4, 2
@@ -367,7 +421,7 @@ nb_addi:
         l32i    a2, a4, 0
         add     a2, a2, a3
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_andi:
         l8ui    a3, a8, 0
         addi    a8, a8, 1
@@ -375,7 +429,7 @@ nb_andi:
         l32i    a2, a4, 0
         and     a2, a2, a3
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_shli:
         l8ui    a3, a8, 0
         addi    a8, a8, 1
@@ -384,7 +438,7 @@ nb_shli:
         ssl     a3
         sll     a2, a2
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_shri:
         l8ui    a3, a8, 0
         addi    a8, a8, 1
@@ -393,14 +447,14 @@ nb_shri:
         ssr     a3
         sra     a2, a2
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_muli:
         NS8     a3
         addi    a4, a10, -4
         l32i    a2, a4, 0
         mull    a2, a2, a3
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_eqi: NS8     a3
         addi    a4, a10, -4
         l32i    a2, a4, 0
@@ -409,7 +463,7 @@ nb_eqi: NS8     a3
         movi    a6, 0
         movnez  a2, a6, a5
         s32i    a2, a4, 0
-        j       nb_next
+        NEXT
 nb_lti: NS8     a3
         addi    a4, a10, -4
         l32i    a2, a4, 0
@@ -417,26 +471,26 @@ nb_lti: NS8     a3
         blt     a2, a3, 1f
         movi    a5, 0
 1:      s32i    a5, a4, 0
-        j       nb_next
+        NEXT
 nb_dadr:
         NDA     a3
         NPUSH   a3
-        j       nb_next
+        NEXT
 nb_dat: NDA     a3
         l32i    a2, a3, 0
         NPUSH   a2
-        j       nb_next
+        NEXT
 nb_dst: NDA     a3
         NPOP    a2
         s32i    a2, a3, 0
-        j       nb_next
+        NEXT
 nb_dpst:
         NDA     a3
         NPOP    a2
         l32i    a4, a3, 0
         add     a2, a2, a4
         s32i    a2, a3, 0
-        j       nb_next
+        NEXT
         .macro NB2                      # rel16 -> a2, a3 = a, a4 = b (zdjęte)
         call0   nb_rel
         addi    a10, a10, -8
@@ -1329,6 +1383,42 @@ nb_err_code: j err_code
         .align 4
 nb_tab: .word   nb_next, nb_dup, nb_drop, nb_swap, nb_over, nb_add, nb_sub, nb_at
         .word   nb_st, nb_cat, nb_eq, nb_lt, nb_i, nb_lit4, nb_cst, nb_esc
+        .text                           # tablica w IRAM (DRAM pełny; l32i z IRAM działa)
+        .align 4
+nb_etab:                                # bajt rozszerzenia -> obsługa
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw, nb_euw
+        .word   nb_padd, nb_psub, nb_pmul, nb_epr, nb_epr, nb_pand, nb_por, nb_pxor
+        .word   nb_epr, nb_epr, nb_epr, nb_epr, nb_epr, nb_pne, nb_epr, nb_pgt
+        .word   nb_epr, nb_epr, nb_epr, nb_epr, nb_pinc, nb_pdec, nb_pm2, nb_pd2
+        .word   nb_epr, nb_epr, nb_pnot, nb_epr, nb_epr, nb_epr, nb_epr, nb_epr
+        .word   nb_epr, nb_epr, nb_epr, nb_epr, nb_epr, nb_epr, nb_epr, nb_epr
+        .word   nb_epr, nb_epr, nb_epr, nb_epr, nb_epr, nb_epr, nb_epr, nb_epr
+        .word   nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi
+        .word   nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi
+        .word   nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi
+        .word   nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi
+        .word   nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi
+        .word   nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi, nb_ebi
+        .word   nb_lget, nb_lset, nb_addi, nb_andi, nb_shli, nb_shri, nb_muli, nb_eqi
+        .word   nb_lti, nb_dadr, nb_dat, nb_dst, nb_dpst, nb_ucall, nb_bad, nb_bad
+        .word   nb_lit8, nb_lit16, nb_lit32, nb_jmp, nb_jz, nb_loop, nb_endl, nb_str
+        .word   nb_loc, nb_exit, nb_jge, nb_jne, nb_jeq, nb_jnz, nb_jle, nb_jnei
+        .section .rodata
 nb_xtab:                                # E0..FF
         .word   nb_lget, nb_lset, nb_addi, nb_andi, nb_shli, nb_shri, nb_muli, nb_eqi
         .word   nb_lti, nb_dadr, nb_dat, nb_dst, nb_dpst, nb_ucall, nb_bad, nb_bad

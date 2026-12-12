@@ -92,6 +92,7 @@ fs_live_add:                            # a2 = adres rekordu, a3 = +/- bajty
         s16i    a4, a2, 0
         ret
 
+        .align 4                        # cel call0 z innej sekcji
 fs_unlk:
         l32i    a3, a12, V_UNLK
         bnez    a3, 1f
@@ -103,9 +104,11 @@ fs_unlk:
         LEAVE
 1:      ret
 
+        .align 4                        # cel call0 z innej sekcji
 fs_fread:                               # a3 = adres flash, a4 = cel, a5 = bajty
         movi    a2, R_SPIREAD
         j       romcall
+        .align 4                        # cel call0 z innej sekcji
 fs_fwrite:                              # a3 = adres flash, a4 = źródło, a5 = bajty (x4)
         movi    a2, R_SPIWRITE
         j       romcall
@@ -1716,6 +1719,32 @@ cmd_rx:                                 # rx plik długość — surowe bajty z 
         call0   puts
 10:     l32i    a8, a1, 4
         l32i    a10, a1, 8
+        LEAVE
+
+cmd_tx:                                 # tx plik — "TX n" i n surowych bajtów pliku (tools/get.py)
+        ENT
+        s32i    a8, a1, 4
+        call0   file_arg
+        movi    a3, EDITBUF
+        call0   fs_read
+        movi    a2, s_txh
+        call0   puts
+        movi    a2, EDITBUF
+        l32i    a2, a2, 4
+        call0   pdec
+        call0   crlf
+        movi    a2, EDITBUF
+        l32i    a3, a2, 4
+        addi    a8, a2, 32
+        add     a3, a8, a3
+        s32i    a3, a1, 8
+1:      l32i    a3, a1, 8
+        bgeu    a8, a3, 2f
+        l8ui    a2, a8, 0
+        call0   uputc
+        addi    a8, a8, 1
+        j       1b
+2:      l32i    a8, a1, 4
         LEAVE
 
 # ─── uruchamianie plików ───────────────────────────────────────────

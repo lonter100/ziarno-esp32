@@ -4,6 +4,7 @@
   python3 tests/run.py                 # grupy podstawowe (~3 min)
   python3 tests/run.py ped nib         # wybrane grupy
   python3 tests/run.py --wolne         # + odśmiecanie i zanik zasilania (~10 min)
+  python3 tests/run.py --szybkie       # najważniejsze sprawdzenia (~3 min zamiast ~10) po każdej zmianie
   python3 tests/run.py --zapisz-wzorzec   # zapamiętaj bieżącą wydajność jako wzorzec
 
 Testy zapisują wyłącznie pliki `_t*` i usuwają je na końcu."""
@@ -133,6 +134,11 @@ def t_slownik(p, start):
     p.cmd("new")
     bez_bledu("250 slow", p.cmd("load _tw", limit=30))
     rowne("n: wola slowo nr 128+ (ED)", p.cmd("nn . w249 ."), "210 249")
+    p.wyslij("_tw", "".join(f": w{i} {i} ;\n" for i in range(480)) + "n: nn w400 w10 + ;\n")
+    p.cmd("new")
+    bez_bledu("480 slow (slownik 512)", p.cmd("load _tw", limit=30))
+    rowne("slowo nr 400+", p.cmd("nn . w479 ."), "410 479")
+    p.cmd("new")
     p.wyslij("_tl", "buf duzy 6000\n: tt 42 ;\ntt .\n")
     p.cmd("new")
     p.cmd("load _tl")
@@ -428,6 +434,7 @@ def t_zasilanie(p, start):
 GRUPY = [("rdzen", t_rdzen), ("ped", t_ped), ("slownik", t_slownik), ("nib", t_nib), ("asm", t_asm), ("pliki", t_pliki),
          ("kz", t_kz), ("gry", t_gry), ("nn", t_nn), ("wydajnosc", t_wydajnosc)]
 WOLNE = [("gc", t_gc), ("zasilanie", t_zasilanie)]
+SZYBKIE = ["rdzen", "nib", "kz"]         # po każdej zmianie; pełny zestaw przed make flash
 
 
 def sprzatnij(p):
@@ -444,6 +451,8 @@ def main():
     global grupa
     arg = [a for a in sys.argv[1:] if not a.startswith("--")]
     wszystkie = GRUPY + WOLNE
+    if "--szybkie" in sys.argv:
+        arg = arg or SZYBKIE
     if arg:
         wybrane = [g for g in wszystkie if g[0] in arg]
     else:
@@ -460,11 +469,13 @@ def main():
     for nazwa, f in wybrane:
         grupa = nazwa
         print(f"[{nazwa}]", flush=True)
+        tg = time.time()
         try:
             start = p.uruchom()
             f(p, start)
         except Exception:
             spr("wyjatek w tescie", False, traceback.format_exc(limit=2).strip().splitlines()[-1])
+        print(f"  ({time.time() - tg:.0f} s)", flush=True)
     sprzatnij(p)
 
     if pomiary:

@@ -10,10 +10,10 @@
 # ═══════════════════════════════════════════════════════════════════
         .equ PD_FRAME,  688
         .equ CODE_PERM, 0x4008B000      # definicje (wspólne; do 0x4008B000 jądro)
-        .equ PERM_END,  0x40094000
-        .equ CODE_TMP,  0x40094000      # programy: obszar n = +n*0x1800
-        .equ TMP_SIZE,  0x1800
-        .equ DATA_AREA, 0x3FFDA000      # zmienne, tablice, napisy (20 KB)
+        .equ PERM_END,  0x40098000
+        .equ CODE_TMP,  0x40098000      # programy: obszar n = +n*0x1000 (kod spoza definicji)
+        .equ TMP_SIZE,  0x1000
+        .equ DATA_AREA, 0x3FFD8000      # zmienne, tablice, napisy (28 KB)
         .equ DATA_END,  0x3FFDF000
         .equ STK0,      80              # stos danych: a9+80 .. a9+464 (96 słów),
         .equ STKTOP,    464             #   pod i nad nim 64 B zapasu na wklejany kod
@@ -1114,7 +1114,8 @@ dict_add:                               # a2..a3 nazwa -> a2 = nowy wpis (wyzero
         sub     a6, a3, a2
         bgeui   a6, 8, err_name         # nazwa najwyżej 7 znaków
         l32i    a7, a12, V_NDEF
-        bgeui   a7, NDICT, err_code
+        movi    a6, NDICT
+        bgeu    a7, a6, err_code
         movi    a6, DMARK               # znacznik dla forget: stan sprzed tego słowa
         addx8   a6, a7, a6
         l32i    a4, a12, V_CPERM

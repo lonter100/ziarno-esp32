@@ -774,7 +774,7 @@ http_wej:                               # a2 = dane, a3 = n: nagłówki (kod), p
 
 # ─── TLS: uzgadnianie ───
         .align  4
-tls_hello:                              # po połączeniu TCP: ClientHello (RSA + AES-128-GCM, SNI)
+tls_hello:                              # po połączeniu TCP: ClientHello (ECDHE/RSA + AES-128-GCM, SNI, X25519)
         addi    a1, a1, -16
         s32i    a0, a1, 0
         s32i    a8, a1, 4
@@ -802,15 +802,15 @@ tls_hello:                              # po połączeniu TCP: ClientHello (RSA 
         movi    a2, 3
         s8i     a2, a8, 1
         s8i     a2, a8, 2
-        addi    a2, a9, 56              # rekord = 4 + (h + 52)
+        addi    a2, a9, 80              # rekord = 4 + (h + 76)
         s8i     a2, a8, 4
         srli    a2, a2, 8
         s8i     a2, a8, 3
-        movi    a2, 1                   # ClientHello, długość h + 52
+        movi    a2, 1                   # ClientHello, długość h + 76
         s8i     a2, a8, 5
         movi    a2, 0
         s8i     a2, a8, 6
-        addi    a2, a9, 52
+        addi    a2, a9, 76
         s8i     a2, a8, 8
         srli    a2, a2, 8
         s8i     a2, a8, 7
@@ -821,10 +821,10 @@ tls_hello:                              # po połączeniu TCP: ClientHello (RSA 
         movi    a3, S_CR
         movi    a4, 32
         call0   wpa_cpy
-        movi    a3, tls_chs             # 00 | 00 02 00 9C | 01 00
-        movi    a4, 7
+        movi    a3, tls_chs             # 00 | 00 04 C0 2F 00 9C | 01 00
+        movi    a4, 9
         call0   wpa_cpy
-        addi    a3, a9, 9               # rozszerzenia: h + 9
+        addi    a3, a9, 31              # rozszerzenia: SNI h + 9, grupy, formaty, podpisy 22
         srli    a4, a3, 8
         s8i     a4, a2, 0
         s8i     a3, a2, 1
@@ -848,12 +848,15 @@ tls_hello:                              # po połączeniu TCP: ClientHello (RSA 
         movi    a3, nq_host
         mov     a4, a9
         call0   wpa_cpy
+        movi    a3, tls_ext
+        movi    a4, 22
+        call0   wpa_cpy
         movi    a2, S_SHA               # transkrypcja: wiadomość bez nagłówka rekordu
         addi    a3, a8, 5
-        addi    a4, a9, 56
+        addi    a4, a9, 80
         call0   sha_upd
         mov     a2, a8
-        addi    a3, a9, 61
+        addi    a3, a9, 85
         call0   tcp_wyslij
         l32i    a0, a1, 0
         l32i    a8, a1, 4
@@ -954,14 +957,21 @@ tls_hs:                                 # przetwórz pełne wiadomości uzgadnia
         s32i    a4, a2, T_HSP
         l8ui    a6, a8, 0
         bnei    a6, 2, 2f
-        addi    a2, a8, 6               # ServerHello: losowe, szyfr 009C
+        addi    a2, a8, 6               # ServerHello: losowe, szyfr C02F (ECDHE) lub 009C (RSA)
         l8ui    a3, a8, 38
         add     a3, a3, a2
         l8ui    a4, a3, 33
         l8ui    a5, a3, 34
-        bnez    a4, 8f
-        movi    a4, 0x9C
-        bne     a5, a4, 8f
+        slli    a4, a4, 8
+        or      a4, a4, a5
+        movi    a6, 0
+        movi    a5, 0x9C
+        beq     a4, a5, 21f
+        movi    a6, 1
+        movi    a5, 0xC02F
+        bne     a4, a5, 8f
+21:     movi    a5, S_TCP
+        s32i    a6, a5, T_ECD
         mov     a3, a2
         movi    a2, S_SR
         movi    a4, 32
@@ -972,8 +982,31 @@ tls_hs:                                 # przetwórz pełne wiadomości uzgadnia
         mov     a2, a8                  # Certificate
         call0   tls_cert
         beqz    a2, 8f
+        call0   tls_pin                 # przypięty klucz (tlspin) się zgadza?
+        bnez    a2, 1b
+        movi    a2, -9
+        call0   net_blad
+        j       9f
+3:      movi    a7, 12
+        bne     a6, a7, 4f
+        l8ui    a2, a8, 4               # ServerKeyExchange: 03 001D 20 klucz, podpis RSA
+        bnei    a2, 3, 8f               #   (sprawdzany: serwer ma klucz z certyfikatu)
+        l8ui    a2, a8, 5
+        bnez    a2, 8f
+        l8ui    a2, a8, 6
+        movi    a3, 0x1D
+        bne     a2, a3, 8f
+        l8ui    a2, a8, 7
+        bnei    a2, 32, 8f
+        mov     a2, a8
+        call0   tls_ske
+        beqz    a2, 8f
+        movi    a2, X_SP
+        addi    a3, a8, 8
+        movi    a4, 32
+        call0   wpa_cpy
         j       1b
-3:      movi    a7, 14
+4:      movi    a7, 14
         bne     a6, a7, 1b
         call0   tls_lot                 # ServerHelloDone -> nasza odpowiedź
         j       1b
@@ -1059,6 +1092,15 @@ tls_cert:                               # a2 = wiadomość Certificate -> moduł
         s32i    a3, a2, 0
         movi    a2, S_TCP
         s32i    a10, a2, T_K
+        movi    a2, S_HC2               # skrót klucza dla tlskey / tlspin
+        call0   sha_init
+        movi    a2, S_HC2
+        mov     a3, a8
+        mov     a4, a10
+        call0   sha_upd
+        movi    a2, S_HC2
+        movi    a3, TLSP_K
+        call0   sha_fin
         movi    a2, BN_N
         mov     a3, a8
         mov     a4, a10
@@ -1070,6 +1112,129 @@ tls_cert:                               # a2 = wiadomość Certificate -> moduł
         l32i    a8, a1, 4
         l32i    a9, a1, 8
         l32i    a10, a1, 12
+        addi    a1, a1, 16
+        ret
+
+        .align  4
+w_tlspin:                               # tlspin ( adres | 0 -- ) skrót klucza dla następnego HTTPS
+        ENT
+        call0   pd_pop
+        movi    a3, TLSP
+        movi    a4, 0
+        s32i    a4, a3, 0
+        beqz    a2, 9f
+        mov     a3, a2
+        movi    a2, TLSP+4
+        movi    a4, 32
+        call0   wpa_cpy
+        movi    a2, TLSP
+        movi    a3, 1
+        s32i    a3, a2, 0
+9:      LEAVE
+        .align  4
+w_tlskey:                               # tlskey ( -- adres ) SHA-256 klucza ostatniego serwera (32 B)
+        ENT
+        movi    a2, TLSP_K
+        j       wpush
+
+        .align  4
+tls_pin:                                # -> a2 = 1 gdy brak pinu albo skrót klucza (TLSP_K) = pin
+        movi    a2, TLSP
+        l32i    a3, a2, 0
+        movi    a4, 0
+        s32i    a4, a2, 0               # pin obowiązuje jedno połączenie
+        movi    a2, 1
+        beqz    a3, 9f
+        movi    a3, TLSP+4
+        movi    a4, TLSP_K
+        movi    a5, 32
+1:      l8ui    a6, a3, 0
+        l8ui    a7, a4, 0
+        bne     a6, a7, 8f
+        addi    a3, a3, 1
+        addi    a4, a4, 1
+        addi    a5, a5, -1
+        bnez    a5, 1b
+        j       9f
+8:      movi    a2, 0
+9:      ret
+
+        .align  4
+tls_ske:                                # a2 = ServerKeyExchange: podpis PKCS#1 v1.5 SHA-256 kluczem z
+        addi    a1, a1, -16             #   certyfikatu nad CR || SR || parametry (36 B) -> a2 = 1 ok
+        s32i    a0, a1, 0
+        s32i    a8, a1, 4
+        s32i    a9, a1, 8
+        mov     a8, a2
+        l8ui    a3, a8, 40              # algorytm 04 01
+        bnei    a3, 4, 8f
+        l8ui    a3, a8, 41
+        bnei    a3, 1, 8f
+        movi    a2, S_TCP
+        l32i    a9, a2, T_K             # k
+        l8ui    a3, a8, 42
+        l8ui    a4, a8, 43
+        slli    a3, a3, 8
+        or      a3, a3, a4
+        bne     a3, a9, 8f
+        movi    a2, S_HC2
+        call0   sha_init
+        movi    a2, S_HC2
+        movi    a3, S_CR
+        movi    a4, 64                  # S_CR i S_SR leżą obok siebie
+        call0   sha_upd
+        movi    a2, S_HC2
+        addi    a3, a8, 4
+        movi    a4, 36
+        call0   sha_upd
+        movi    a2, S_HC2
+        movi    a3, S_H32
+        call0   sha_fin
+        movi    a2, BN_X                # s^e mod n
+        addi    a3, a8, 44
+        mov     a4, a9
+        call0   bn_z_bajtow
+        call0   rsa_pot
+        movi    a2, NOUT+0x800
+        movi    a3, BN_O
+        mov     a4, a9
+        call0   bn_do_bajtow
+        movi    a2, NOUT+0xC00          # oczekiwane: 00 01 FF.. 00 DigestInfo(SHA-256) skrót
+        movi    a3, 0
+        s8i     a3, a2, 0
+        movi    a3, 1
+        s8i     a3, a2, 1
+        addi    a2, a2, 2
+        addi    a4, a9, -54
+        movi    a3, 0xFF
+1:      s8i     a3, a2, 0
+        addi    a2, a2, 1
+        addi    a4, a4, -1
+        bnez    a4, 1b
+        movi    a3, 0
+        s8i     a3, a2, 0
+        addi    a2, a2, 1
+        movi    a3, tls_di
+        movi    a4, 19
+        call0   wpa_cpy
+        movi    a3, S_H32
+        movi    a4, 32
+        call0   wpa_cpy
+        movi    a2, NOUT+0x800
+        movi    a3, NOUT+0xC00
+2:      l8ui    a4, a2, 0
+        l8ui    a5, a3, 0
+        bne     a4, a5, 8f
+        addi    a2, a2, 1
+        addi    a3, a3, 1
+        addi    a9, a9, -1
+        bnez    a9, 2b
+        movi    a2, 1
+        j       9f
+8:      movi    a2, 0
+9:      l32i    a0, a1, 0
+        l32i    a8, a1, 4
+        l32i    a9, a1, 8
         addi    a1, a1, 16
         ret
 
@@ -1124,7 +1289,7 @@ tls_vd:                                 # a2 = etykieta (15 znaków), a3 = wynik
         ret
 
         .align  4
-tls_lot:                                # ClientKeyExchange (RSA), ChangeCipherSpec, Finished
+tls_lot:                                # ClientKeyExchange (ECDHE lub RSA), ChangeCipherSpec, Finished
         addi    a1, a1, -32
         s32i    a0, a1, 0
         s32i    a8, a1, 4
@@ -1135,6 +1300,8 @@ tls_lot:                                # ClientKeyExchange (RSA), ChangeCipherS
         beqz    a9, 90f
         l32i    a3, a2, T_ST
         bnei    a3, 1, 99f
+        l32i    a3, a2, T_ECD
+        bnez    a3, 50f
         movi    a2, S_PMS               # PMS = 03 03 + 46 losowych
         movi    a3, 3
         s8i     a3, a2, 0
@@ -1200,7 +1367,8 @@ tls_lot:                                # ClientKeyExchange (RSA), ChangeCipherS
         addi    a4, a9, 6
         call0   sha_upd
         addi    a10, a9, 11             # a10 = przesunięcie w NOUT
-        add     a2, a8, a10             # rekord 2: ChangeCipherSpec
+        movi    a9, 48                  # długość PMS
+51:     add     a2, a8, a10             # rekord 2: ChangeCipherSpec
         movi    a3, tls_ccs
         movi    a4, 6
         call0   wpa_cpy
@@ -1211,7 +1379,7 @@ tls_lot:                                # ClientKeyExchange (RSA), ChangeCipherS
         movi    a5, S_SR
         call0   tls_seed
         movi    a2, S_PMS
-        movi    a3, 48
+        mov     a3, a9
         movi    a4, S_SEED
         movi    a5, 77
         movi    a6, S_MS
@@ -1288,6 +1456,52 @@ tls_lot:                                # ClientKeyExchange (RSA), ChangeCipherS
         mov     a3, a10
         call0   tcp_wyslij
         j       99f
+50:     movi    a2, X_PRIV              # ECDHE: klucz jednorazowy, publiczny = X25519(k, 9)
+        movi    a3, 32
+        call0   losowe
+        movi    a2, NOUT+0x800
+        movi    a3, 32
+        call0   mzero
+        movi    a2, NOUT+0x800
+        movi    a3, 9
+        s8i     a3, a2, 0
+        movi    a2, X_PUB
+        movi    a3, X_PRIV
+        movi    a4, NOUT+0x800
+        call0   x25519
+        movi    a2, S_PMS               # PMS = X25519(k, klucz serwera), 32 B
+        movi    a3, X_PRIV
+        movi    a4, X_SP
+        call0   x25519
+        movi    a8, NOUT                # rekord 1: 16 03 03 00 25 | 10 00 00 21 | 20 klucz
+        movi    a2, 0x16
+        s8i     a2, a8, 0
+        movi    a2, 3
+        s8i     a2, a8, 1
+        s8i     a2, a8, 2
+        movi    a2, 0
+        s8i     a2, a8, 3
+        s8i     a2, a8, 6
+        s8i     a2, a8, 7
+        movi    a2, 0x25
+        s8i     a2, a8, 4
+        movi    a2, 0x10
+        s8i     a2, a8, 5
+        movi    a2, 0x21
+        s8i     a2, a8, 8
+        movi    a2, 0x20
+        s8i     a2, a8, 9
+        addi    a2, a8, 10
+        movi    a3, X_PUB
+        movi    a4, 32
+        call0   wpa_cpy
+        movi    a2, S_SHA
+        addi    a3, a8, 5
+        movi    a4, 37
+        call0   sha_upd
+        movi    a10, 42
+        movi    a9, 32
+        j       51b
 90:     movi    a2, -4                  # brak certyfikatu RSA
         call0   net_blad
 99:     l32i    a0, a1, 0
@@ -1685,7 +1899,9 @@ net_krok:
         call0   net_teraz
         l32i    a3, a8, N_T0
         sub     a2, a2, a3
-        movi    a3, 1000
+        l32i    a3, a8, N_PROB          # 300, 600, 1200, 2000.. ms (zgubiony SYN nie czeka 1 s)
+        addi    a3, a3, -1
+        call0   net_rto
         bltu    a2, a3, 99f
 41:     l32i    a2, a8, N_PROB
         addi    a2, a2, 1
@@ -1699,13 +1915,14 @@ net_krok:
         l32i    a5, a8, N_ISS
         call0   tcp_seg
         j       99f
-50:     bnei    a2, E_POL, 99f          # powtórka niepotwierdzonych po 1 s
+50:     bnei    a2, E_POL, 99f          # powtórka niepotwierdzonych: 300, 600, 1200, 2000.. ms
         l32i    a2, a8, N_TXN
         beqz    a2, 99f
         call0   net_teraz
         l32i    a3, a8, N_TXT
         sub     a2, a2, a3
-        movi    a3, 1000
+        l32i    a3, a8, N_TXP
+        call0   net_rto
         bltu    a2, a3, 99f
         l32i    a2, a8, N_TXP
         addi    a2, a2, 1
@@ -1726,6 +1943,16 @@ net_krok:
 99:     l32i    a0, a1, 0
         l32i    a8, a1, 4
         addi    a1, a1, 16
+        ret
+
+        .align  4
+net_rto:                                # a3 = numer powtórki (0..) -> a3 = czas oczekiwania ms
+        movi    a4, 300
+        bgeui   a3, 3, 1f
+        ssl     a3
+        sll     a3, a4
+        ret
+1:      movi    a3, 2000
         ret
 
         .align  4
@@ -1980,7 +2207,7 @@ net_bladtxt:                            # a2 = kod < 0: opis błędu
         addi    a1, a1, -16
         s32i    a0, a1, 0
         s32i    a2, a1, 4
-        movi    a3, -9
+        movi    a3, -10
         bge     a3, a2, 2f              # -kod HTTP
         neg     a2, a2
         addi    a2, a2, -1
@@ -2045,9 +2272,13 @@ w_sh:   ENT                             # ( napis -- ) polecenie powłoki (z tab
         .section .rodata
         .align  4
 s_shnie:  .asciz "sh: nie ma takiego polecenia\n"
-net_bt:   .word s_we1, s_we2, s_we3, s_we4, s_we5, s_we6, s_we7, s_we8
+net_bt:   .word s_we1, s_we2, s_we3, s_we4, s_we5, s_we6, s_we7, s_we8, s_we9
 tls_oid:  .byte 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01
-tls_chs:  .byte 0, 0, 2, 0, 0x9C, 1, 0
+tls_chs:  .byte 0, 0, 4, 0xC0, 0x2F, 0, 0x9C, 1, 0
+tls_di:   .byte 0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20
+tls_ext:  .byte 0, 0x0A, 0, 4, 0, 2, 0, 0x1D               # grupy: x25519
+          .byte 0, 0x0B, 0, 2, 1, 0                     # formaty punktów: nieskompresowany
+          .byte 0, 0x0D, 0, 4, 0, 2, 4, 1                # podpisy: rsa_pkcs1_sha256 (sprawdzamy go)
 tls_ccs:  .byte 0x14, 3, 3, 0, 1, 1
 s_https:  .asciz "https://"
 s_http:   .asciz "http://"
@@ -2067,6 +2298,7 @@ s_we5:    .asciz "przekroczony czas\n"
 s_we6:    .asciz "trwa inne pobieranie\n"
 s_we7:    .asciz "przerwane (operacja na plikach)\n"
 s_we8:    .asciz "zly adres URL\n"
+s_we9:    .asciz "klucz serwera inny niz przypiety (tlspin)\n"
 
         .section .data
         .align  4

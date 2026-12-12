@@ -4,7 +4,7 @@
 ( Pliki: radar.cfg ustawienia - tworzy sie sam, radar.map mapa, radar.sta statystyki dnia. )
 ( Klawisze: q wyjscie, +/- zasieg 10/25/50/100 km, w/s wybor samolotu, )
 ( spacja lista, i statystyki, p pogoda. 23-6: ekran zgaszony, klawisz budzi na 2 min. )
-( Pogoda co 10 min z Open-Meteo, zwyklym HTTP: wspolrzedne ida nieszyfrowane. )
+( Pogoda co 10 min z Open-Meteo przez HTTPS, ECDHE X25519 - wymaga ZIARNO z ECDHE. )
 ( uwaga: 0 [ ... ] to petla bez konca, stad straze przy nn pn nm nt )
 uses radlib
 ( --- rysowanie: tarcza z lewej, srodek CX CY, promien R = zasieg --- )
@@ -74,7 +74,7 @@ n: stan 64 56 64 8 0 box 8 7 gdzie berr @ { s" blad -" ot berr @ negate odn exit
  berr @ el @ 25000 > or { stan } ;
 n: kier 22 + 45 / 8 mod 2 * s" N NEE SES SWW NW" + dup c@ emit 1+ c@ dup 32 = { drop | emit } ;
 ( --- POGODA: Open-Meteo, aktualna i jutro --- )
-n: padres url bp ! s" http://api.open-meteo.com/v1/forecast?latitude=" st$ szer @ 4 nr
+n: padres url bp ! s" https://api.open-meteo.com/v1/forecast?latitude=" st$ szer @ 4 nr
  s" &longitude=" st$ dlug @ 4 nr s" &current=temperature_2m,relative_humidity_2m," st$
  s" apparent_temperature,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m" st$
  s" &daily=weather_code,temperature_2m_max,temperature_2m_min" st$
@@ -179,7 +179,7 @@ n: klaw dup 113 = over 27 = or { drop 1 kon ! exit } t 120000 + budz !
 : obrot kat @ 12 + 360 mod kat ! ;
 : czekaj t przerwa + tk !
  begin klatka dioda obrot 30 ms key? dup { klaw | drop } kon @ 0 = t tk @ < and while repeat ;
-: radar lcfg lmapa polacz myip 0 = { ." brak sieci: sprawdz wifi.cfg" cr exit }
+: radar lmapa lcfg lpkt polacz myip 0 = { ." brak sieci: sprawdz wifi.cfg" cr exit }
  ." q wyjscie, +/- zasieg, w/s wybor, spacja lista, i statystyki, p pogoda" cr
  gfx 0 nn ! 0 ile ! 0 tnow ! 0 berr ! 0 kat ! 0 kon ! 0 budz ! 0 pm ! bez 0 pn ! 0 alarm ! 0 chg !
  0 ekr ! 0 pmam ! 0 pbl ! t 600001 - tpog !

@@ -2,6 +2,21 @@
 
 Newest first. Description of the current state: `README.md`.
 
+## v0.15 — faster, more memory, ECDHE
+- **KZ model in flash** (0x330000): the learned compression tables are saved once and then loaded in ~1 ms instead of
+  185 ms of learning — reading a small file 221 → 44 ms. Header with checksum, dictionary version and image addresses.
+- **Nibble bytecode ~20% faster:** threaded dispatch, a 256-entry jump table for `ESC` opcodes (in IRAM), the most common
+  operations handled directly. popcount 2264 → 1828 ms, snake 812 → 642 ms.
+- **More room for PĘD:** 512-word dictionary (was 256) in free SRAM at 0x3FFE0800, 52 KB of code (was 36), 28 KB of data (was 20).
+- **TLS: ECDHE with X25519** (`src/x25519.S`) — forward secrecy; accepted by Open-Meteo, IMGW, met.no, GitHub; the server's
+  RSA signature over the key parameters is verified. `wget t` also checks the RFC 7748 vectors. Games fetch Open-Meteo over HTTPS.
+- **Server key pinning:** `tlskey`, `tlspin` (error -9 on a different key).
+- **TCP:** retransmissions after 0.3 / 0.6 / 1.2 / 2 s instead of every 1 s — seconds saved when a packet is lost.
+- **Downloading files from the board:** shell command `tx`, tool `tools/get.py`.
+- **Radar:** the map origin lives in the first line of `radar.map`, not in the code — any map works unchanged.
+  `nnpog` without `radar.cfg` asks you to run the radar first.
+- `make test-szybki` (~3 min), per-group test timing; GitHub Actions build (`.github/workflows/build.yml`, Espressif Xtensa GCC 15.2).
+
 ## v0.14 (in progress) — Wi-Fi without libraries: from reception to HTTPS
 - **Network in the background:** `wifi j` returns to the prompt and the connection stays up — the `siec` task
   handles all radio traffic (ARP with a 4-entry table, ping, UDP); `wifi` shows the IP,

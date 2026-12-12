@@ -101,6 +101,9 @@
         .equ T_K,    124
         .equ N_DNSIP, 128
         .equ H_LAST, 132
+        .equ T_ECD,  136                # 1 = ECDHE (X25519), 0 = RSA
+        .equ TLSP,   0x3FFE3C00         # [0] pin włączony (na jedno połączenie), [4] oczekiwany
+        .equ TLSP_K, TLSP+36            #   SHA-256 modułu RSA, [36] skrót klucza ostatniego serwera
 
 # ─── pomocnicze ───
         .align  4
@@ -1235,6 +1238,49 @@ tls_test:                               # -> wypisuje OK/BLAD dla SHA-256, HMAC,
         movi    a4, 64
         movi    a8, NOUT
         call0   tt_wynik8
+        movi    a2, NOUT+0x200          # X25519 (RFC 7748 5.2 i 6.1): wektory z IRAM
+        movi    a3, tv_x
+        movi    a4, 40
+1:      l32i    a5, a3, 0
+        s32i    a5, a2, 0
+        addi    a2, a2, 4
+        addi    a3, a3, 4
+        addi    a4, a4, -1
+        bnez    a4, 1b
+        call0   us_now
+        s32i    a2, a1, 8
+        movi    a2, NOUT
+        movi    a3, NOUT+0x200
+        movi    a4, NOUT+0x220
+        call0   x25519
+        call0   us_now
+        l32i    a3, a1, 8
+        sub     a2, a2, a3
+        s32i    a2, a1, 8
+        movi    a2, s_tx1
+        movi    a3, NOUT+0x240
+        movi    a4, 32
+        movi    a8, NOUT
+        call0   tt_wynik8
+        movi    a2, NOUT+64             # klucz publiczny Alicji = X25519(a, 9)
+        movi    a3, 9
+        s8i     a3, a2, 0
+        addi    a2, a2, 1
+        movi    a3, 31
+        call0   mzero
+        movi    a2, NOUT
+        movi    a3, NOUT+0x260
+        movi    a4, NOUT+64
+        call0   x25519
+        movi    a2, s_tx2
+        movi    a3, NOUT+0x280
+        movi    a4, 32
+        movi    a8, NOUT
+        call0   tt_wynik8
+        l32i    a2, a1, 8
+        call0   pdec
+        movi    a2, s_txus
+        call0   puts
         l32i    a0, a1, 0
         l32i    a8, a1, 4
         addi    a1, a1, 16
@@ -1308,6 +1354,22 @@ s_thm:    .asciz "HMAC "
 s_tprf:   .asciz "PRF "
 s_tgcm:   .asciz "AES-GCM "
 s_trsa:   .asciz "RSA "
+s_tx1:    .asciz "X25519 "
+s_tx2:    .asciz "X25519 klucz "
+s_txus:   .asciz " us (X25519)\n"
 s_tok:    .asciz "OK\n"
 s_tbl:    .asciz "BLAD\n"
         .text
+        .text                           # wektory X25519 w IRAM (DRAM pełny): kopiowane słowami
+        .align  4
+tv_x:                                   # X25519: k, u, wynik, klucz Alicji, jej publiczny
+        .byte   0xa5, 0x46, 0xe3, 0x6b, 0xf0, 0x52, 0x7c, 0x9d, 0x3b, 0x16, 0x15, 0x4b, 0x82, 0x46, 0x5e, 0xdd
+        .byte   0x62, 0x14, 0x4c, 0x0a, 0xc1, 0xfc, 0x5a, 0x18, 0x50, 0x6a, 0x22, 0x44, 0xba, 0x44, 0x9a, 0xc4
+        .byte   0xe6, 0xdb, 0x68, 0x67, 0x58, 0x30, 0x30, 0xdb, 0x35, 0x94, 0xc1, 0xa4, 0x24, 0xb1, 0x5f, 0x7c
+        .byte   0x72, 0x66, 0x24, 0xec, 0x26, 0xb3, 0x35, 0x3b, 0x10, 0xa9, 0x03, 0xa6, 0xd0, 0xab, 0x1c, 0x4c
+        .byte   0xc3, 0xda, 0x55, 0x37, 0x9d, 0xe9, 0xc6, 0x90, 0x8e, 0x94, 0xea, 0x4d, 0xf2, 0x8d, 0x08, 0x4f
+        .byte   0x32, 0xec, 0xcf, 0x03, 0x49, 0x1c, 0x71, 0xf7, 0x54, 0xb4, 0x07, 0x55, 0x77, 0xa2, 0x85, 0x52
+        .byte   0x77, 0x07, 0x6d, 0x0a, 0x73, 0x18, 0xa5, 0x7d, 0x3c, 0x16, 0xc1, 0x72, 0x51, 0xb2, 0x66, 0x45
+        .byte   0xdf, 0x4c, 0x2f, 0x87, 0xeb, 0xc0, 0x99, 0x2a, 0xb1, 0x77, 0xfb, 0xa5, 0x1d, 0xb9, 0x2c, 0x2a
+        .byte   0x85, 0x20, 0xf0, 0x09, 0x89, 0x30, 0xa7, 0x54, 0x74, 0x8b, 0x7d, 0xdc, 0xb4, 0x3e, 0xf7, 0x5a
+        .byte   0x0d, 0xbf, 0x3a, 0x0d, 0x26, 0x38, 0x1a, 0xf4, 0xeb, 0xa4, 0xa9, 0x8e, 0xaa, 0x9b, 0x4e, 0x6a

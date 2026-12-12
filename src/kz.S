@@ -408,6 +408,8 @@ kz_init:                                # a2 = bufor pliku (X); a8 = KZ_S; model
         addi    a1, a1, -16
         s32i    a0, a1, 0
         s32i    a2, a1, 4
+        call0   kz_mload                # gotowy model z flasha (~2 ms zamiast ~185 ms nauki)
+        bnez    a2, 8f
         movi    a8, KZ_S
         call0   kz_mkstr
         movi    a2, KZ_T
@@ -444,11 +446,191 @@ kz_init:                                # a2 = bufor pliku (X); a8 = KZ_S; model
         call0   kz_dec
         movi    a2, KZ_DLEN             # odtąd słownik = pierwsze KZ_DLEN bajtów historii
         s32i    a2, a8, S_LD
+        call0   kz_msave                # zapamiętaj nauczony model we flashu (raz)
+8:      movi    a8, KZ_S
         l32i    a2, a1, 4
         s32i    a2, a8, S_X
         l32i    a0, a1, 0
         addi    a1, a1, 16
         ret
+
+# ─── gotowy model we flashu ───
+# Nauka słownika daje zawsze ten sam stan: tablice SRAM1 0x3FFE4400..KZ_BUF (85.5 KB)
+# i rozpakowany słownik KZ_DTXT. Po pierwszej nauce zapisujemy je do flasha
+# (KZM_FL, 24 sektory), potem kz_init tylko je czyta. Nagłówek 32 B (zapisywany na końcu):
+# 'KZM1', KZ_DSUM | KZM_VER << 16, długość, suma, adres KZ_DTXT, adres kz_init (stan
+# zawiera wskaźniki do .bss — inny obraz = nauka od nowa). Zły nagłówek lub suma
+# (przerwany zapis, inny słownik, nowa wersja modelu) = nauka od nowa i ponowny zapis.
+# KZM_VER zwiększyć przy każdej zmianie modelu KZ (tablic, kz_init, kz_dec, kz_upd...).
+        .equ KZM_VER,   1
+        .equ KZM_FL,    0x330000
+        .equ KZM_SEC0,  KZM_FL >> 12
+        .equ KZM_A,     KZ_T
+        .equ KZM_ALEN,  KZ_BUF - KZ_T
+        .equ KZM_DLEN4, (KZ_DLEN + 3) & ~3
+        .equ KZM_LEN,   KZM_ALEN + KZM_DLEN4
+        .equ KZM_NSEC,  (32 + KZM_LEN + 4095) >> 12
+        .equ KZM_MAG,   0x314D5A4B      # 'KZM1'
+        .equ KZM_HDR,   0x3FFE3C80      # nagłówek (32 B; wolna DRAM jak słownik PĘD-u)
+
+kz_msum:                                # -> a2 = suma kontrolna (tablice + słownik); niszczy a3..a6
+        movi    a2, 0x5A5A5A5A
+        movi    a3, KZM_A
+        movi    a4, KZM_ALEN / 4
+        ssai    31
+1:      l32i    a5, a3, 0
+        src     a2, a2, a2              # obrót o 1 w lewo
+        add     a2, a2, a5
+        addi    a3, a3, 4
+        addi    a4, a4, -1
+        bnez    a4, 1b
+        movi    a3, KZ_DTXT
+        movi    a4, KZM_DLEN4 / 4
+2:      l32i    a5, a3, 0
+        src     a2, a2, a2
+        add     a2, a2, a5
+        addi    a3, a3, 4
+        addi    a4, a4, -1
+        bnez    a4, 2b
+        ret
+
+kz_mrd:                                 # a3 = flash, a4 = cel, a5 = bajty: porcjami po 16 KB
+        addi    a1, a1, -16             #   (romcall maskuje przerwania na czas porcji)
+        s32i    a0, a1, 0
+1:      beqz    a5, 9f
+        movi    a6, 16384
+        minu    a6, a5, a6
+        s32i    a3, a1, 4
+        s32i    a4, a1, 8
+        sub     a5, a5, a6
+        s32i    a5, a1, 12
+        mov     a5, a6
+        add     a6, a3, a6
+        s32i    a6, a1, 4
+        call0   fs_fread
+        l32i    a3, a1, 4
+        l32i    a4, a1, 8
+        l32i    a5, a1, 12
+        movi    a6, 16384
+        add     a4, a4, a6
+        j       1b
+9:      l32i    a0, a1, 0
+        addi    a1, a1, 16
+        ret
+
+kz_mload:                               # -> a2 = 1 gdy model wczytany z flasha (sprawdzony)
+        addi    a1, a1, -16
+        s32i    a0, a1, 0
+        movi    a3, KZM_FL
+        movi    a4, KZM_HDR
+        movi    a5, 32
+        call0   fs_fread
+        movi    a3, KZM_HDR
+        l32i    a4, a3, 0
+        movi    a5, KZM_MAG
+        bne     a4, a5, 8f
+        l32i    a4, a3, 4
+        movi    a5, KZ_DSUM | (KZM_VER << 16)
+        bne     a4, a5, 8f
+        l32i    a4, a3, 8
+        movi    a5, KZM_LEN
+        bne     a4, a5, 8f
+        l32i    a4, a3, 16
+        movi    a5, KZ_DTXT
+        bne     a4, a5, 8f
+        l32i    a4, a3, 20
+        movi    a5, kz_init
+        bne     a4, a5, 8f
+        movi    a3, KZM_FL + 32
+        movi    a4, KZM_A
+        movi    a5, KZM_ALEN
+        call0   kz_mrd
+        movi    a3, KZM_FL + 32 + KZM_ALEN
+        movi    a4, KZ_DTXT
+        movi    a5, KZM_DLEN4
+        call0   kz_mrd
+        call0   kz_msum
+        movi    a3, KZM_HDR
+        l32i    a4, a3, 12
+        bne     a2, a4, 8f
+        movi    a2, 1
+        j       9f
+8:      movi    a2, 0
+9:      l32i    a0, a1, 0
+        addi    a1, a1, 16
+        ret
+
+kz_mwr:                                 # a3 = flash, a4 = źródło, a5 = bajty: porcjami po 4 KB
+        addi    a1, a1, -16
+        s32i    a0, a1, 0
+1:      beqz    a5, 9f
+        movi    a6, 4096
+        minu    a6, a5, a6
+        s32i    a3, a1, 4
+        s32i    a4, a1, 8
+        sub     a5, a5, a6
+        s32i    a5, a1, 12
+        mov     a5, a6
+        call0   fs_fwrite
+        l32i    a3, a1, 4
+        l32i    a4, a1, 8
+        l32i    a5, a1, 12
+        movi    a6, 4096
+        add     a3, a3, a6
+        add     a4, a4, a6
+        j       1b
+9:      l32i    a0, a1, 0
+        addi    a1, a1, 16
+        ret
+
+kz_msave:                               # zapisz nauczony model (tablice + słownik) do flasha
+        addi    a1, a1, -16
+        s32i    a0, a1, 0
+        s32i    a8, a1, 4
+        call0   kz_msum
+        movi    a3, KZM_HDR
+        s32i    a2, a3, 12
+        movi    a2, KZM_MAG
+        s32i    a2, a3, 0
+        movi    a2, KZ_DSUM | (KZM_VER << 16)
+        s32i    a2, a3, 4
+        movi    a2, KZM_LEN
+        s32i    a2, a3, 8
+        movi    a2, KZ_DTXT
+        s32i    a2, a3, 16
+        movi    a2, kz_init
+        s32i    a2, a3, 20
+        movi    a2, 0
+        s32i    a2, a3, 24
+        s32i    a2, a3, 28
+        call0   fs_unlk
+        movi    a8, 0
+1:      movi    a3, KZM_SEC0
+        add     a3, a3, a8
+        movi    a2, R_SPIERASE
+        call0   kz_romj
+        addi    a8, a8, 1
+        movi    a3, KZM_NSEC
+        blt     a8, a3, 1b
+        movi    a3, KZM_FL + 32
+        movi    a4, KZM_A
+        movi    a5, KZM_ALEN
+        call0   kz_mwr
+        movi    a3, KZM_FL + 32 + KZM_ALEN
+        movi    a4, KZ_DTXT
+        movi    a5, KZM_DLEN4
+        call0   kz_mwr
+        movi    a3, KZM_FL              # nagłówek na końcu = model zatwierdzony
+        movi    a4, KZM_HDR
+        movi    a5, 32
+        call0   fs_fwrite
+        l32i    a8, a1, 4
+        l32i    a0, a1, 0
+        addi    a1, a1, 16
+        ret
+
+kz_romj:                                # romcall z .t2 (cel call0 w tej samej sekcji)
+        j       romcall
 
 kz_outb:                                # a2 = bajt do KZ_BUF; przepełnienie -> a2 = -1
         l32i    a3, a8, S_OUT
@@ -462,6 +644,7 @@ kz_outb:                                # a2 = bajt do KZ_BUF; przepełnienie ->
 1:      movi    a2, -1
         ret
 
+        .align 4                        # cel call0 z innej sekcji
 kz_comp:                                # a2 = dane, a3 = długość -> a2 = bajty w KZ_BUF / -1 (nie warto)
         addi    a1, a1, -48             # [16] dane [20] n [24] i [28] znak [32] bit
         s32i    a0, a1, 0
@@ -715,5 +898,5 @@ kz_helpz:                               # opisy help (z src/pomoc.txt)
 kz_helpz_end:
         .section .bss
         .align 4
-KZ_DTXT: .space  KZ_DLEN                # słownik rozpakowany (przy każdej operacji KZ)
+KZ_DTXT: .space  (KZ_DLEN + 3) & ~3     # słownik rozpakowany (przy każdej operacji KZ)
         .section .t2, "ax"              # IRAM 0x40078000 (obszar pamięci podręcznej rdzenia 1)

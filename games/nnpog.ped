@@ -43,9 +43,9 @@ const WY 12
 : skan 0 psek ! 0 ni ! len @ 1 < { exit } len @ [ i at 34 = { i pole } ] ;
 ( --- ustawienia z radar.cfg: szerokosc, dlugosc --- )
 : nast begin dup at dup 10 <> swap 0 <> and while 1+ repeat dup at 10 = { 1+ } ;
-: lcfg 0 loc{ n } 522297 szer ! 210122 dlug ! cfg s" radar.cfg" fread to n
+: lcfg 0 loc{ n } 0 szer ! 0 dlug ! cfg s" radar.cfg" fread to n
  n 0 > { 0 cfg n + c! cfg adr ! 0 4 liczba szer ! 0 nast 4 liczba dlug ! } ;
-: adres url bp ! s" http://api.open-meteo.com/v1/forecast?latitude=" st$ szer @ 4 nr
+: adres url bp ! s" https://api.open-meteo.com/v1/forecast?latitude=" st$ szer @ 4 nr
  s" &longitude=" st$ dlug @ 4 nr s" &current=temperature_2m&hourly=temperature_2m" st$
  s" &past_days=14&forecast_days=2&timezone=auto&timeformat=unixtime" st$ 0 ch ;
 : polacz myip 0 = { ." lacze z wifi..." cr s" wifi 0" sh s" wifi j" sh } ;
@@ -92,7 +92,8 @@ var kx var ky
 : dane begin pobierz not while hold clr 0 3 gdzie s" brak danych..." ot show
  key? 113 = { 1 kon ! exit } 5000 ms repeat ;
 : zapis s" nnpog.w" nnzapis t tzap ! ;
-: main lcfg polacz gfx 0 kon ! 0 nuc ! 0 bsie ! 0 bsta !
+: main lcfg szer @ 0 = { ." brak radar.cfg: uruchom najpierw radar (zapisze punkt)" cr exit }
+ polacz gfx 0 kon ! 0 nuc ! 0 bsie ! 0 bsta !
  WE 2 + nn 16 TANH dense WY LIN dense 1 WY tensor cel !
  30000 lim ! s" nnpog.w" nnwczyt { ." wczytane wagi z nnpog.w" cr 5000 lim ! } t tzap !
  dane kon @ { txt exit }

@@ -33,7 +33,8 @@ record your own trace with `sonda/`.
 ## Building, running, testing
     make              # build/ziarno.bin + section sizes
     make run          # run from RAM (load-ram) + terminal; flash untouched
-    make test         # 128 tests on the board, run from RAM (~10 min), performance report
+    make test         # 130 tests on the board, run from RAM (~10 min), performance report
+    make test-szybki  # core + nibble bytecode + KZ (39 tests, ~3 min) — after every change
     make test-pelny   # + garbage collection and resets during writes (+14 tests; backs up the FS to backup/ first)
     make flash        # write the system permanently (replaces the second-stage bootloader at 0x1000)
     make restore      # restore the original firmware from backup/ (untested)
@@ -43,10 +44,11 @@ record your own trace with `sonda/`.
 Default serial port: `/dev/ttyUSB0` (`make PORT=...`).
 
 Tools (`tools/`): `term.py` terminal (Ctrl+] quits), `put.py file…` uploads files to the board,
+`get.py file [--do local]` downloads a file from the board (shell command `tx`),
 `kz.py c|d in out` compression bit-exact with the board, `wyrownaj.py` aligns `call0` targets between `.text` and `.t2`
 (run it when the linker reports "misaligned call target"), `mkkz.py` (called by `make`) packs the dictionary and `help` texts
 into the image, `mkfont.py` font converter.
-Tests (`tests/`): `run.py [groups] [--wolne] [--zapisz-wzorzec]`, groups: `rdzen ped slownik nib asm pliki kz gry wydajnosc gc zasilanie`.
+Tests (`tests/`): `run.py [groups] [--szybkie] [--wolne] [--zapisz-wzorzec]`, groups: `rdzen ped slownik nib asm pliki kz gry wydajnosc gc zasilanie`.
 They write only `_t*` files and delete them at the end. Performance baseline: `tests/wydajnosc.json`.
 
 ## Shell
@@ -87,10 +89,10 @@ Full screen in the terminal (ANSI 80x24) and at the same time on the OLED (7 lin
 | ^L | redraw |
 
 ## PĘD
-Reverse Polish notation: `2 3 + .` → `5`. True = `1`, false = `0`. Dictionary: up to 256 words (variables and constants are words too).
+Reverse Polish notation: `2 3 + .` → `5`. True = `1`, false = `0`. Dictionary: up to 512 words (variables and constants are words too).
 `load`, `run` and `^R` in `vi` first remove the previous version of the file being reloaded (and everything defined
 after it), so memory does not grow; if that code is running in the background, the old version stays.
-Compiled to Xtensa code in IRAM (36 KB); the optimizer inlines simple words and fuses constants with operations
+Compiled to Xtensa code in IRAM (52 KB); the optimizer inlines simple words and fuses constants with operations
 (`100000 [ 1 2 + drop ]` = 16.8 ms).
 
 | construct | example |
@@ -115,7 +117,7 @@ Files: `fread ( buffer name -- n or -1 )`, `fwrite ( buffer n name -- )`, `fsize
 Network: `wget ( url -- n )` (body in a buffer, negative = error), `sh ( string -- )` runs a shell command,
 `myip ip ip. udp> udp< udpod`.
 
-Limits worth knowing: 40 KB of PĘD code, 20 KB of data, 256 words, 16,256-byte files (split larger programs into a
+Limits worth knowing: 52 KB of PĘD code, 28 KB of data, 512 words, 16,256-byte files (split larger programs into a
 library loaded with `uses`).
 
 ### Nibble bytecode `n:`
@@ -209,19 +211,20 @@ The board joins Wi-Fi by itself (`wifi j`) and every 10 s downloads ADS-B data o
   a blinking LED below 5 km (optionally a buzzer). 23:00–6:00 the screen is off (any key wakes it).
 - Keys: `+`/`-` range 10/25/50/100 km, `w`/`s` select an aircraft (type, km/h, climb rate, "nad 1:00" = passes overhead
   in one minute), `i` daily statistics, space list, `p` weather screen, `q` quit.
-- Weather screen (`p`): current conditions for the point from Open-Meteo, every 10 min, over plain HTTP (so the
-  coordinates are sent unencrypted): big temperature, icon (sun/clouds/rain/snow/fog/storm), description, feels-like,
+- Weather screen (`p`): current conditions for the point from Open-Meteo, every 10 min over HTTPS:
+  big temperature, icon (sun/clouds/rain/snow/fog/storm), description, feels-like,
   humidity, pressure, wind, alternating with tomorrow's forecast.
 - Files: `radar.cfg` (latitude, longitude, range, buzzer pin — created on first run; **put your own location here**,
   the default is central Warsaw), `radar.map` (upload from `games/`), `radar.sta` (daily statistics).
   The program is split into `radar` + the library `radlib` (16 KB file limit).
 - `radar.map` covers ~100 km around Warsaw: the Vistula from [Natural Earth](https://www.naturalearthdata.com/)
-  (public domain) and towns from OpenStreetMap (© OpenStreetMap contributors, ODbL). Format: 6 hex characters per point =
-  x, y in units of 100 m + 2048 relative to 52.23 N 21.01 E; river points, a line `T`, then towns. For another area
-  regenerate the file and change the reference point in `lcfg` in `games/radlib.ped`.
+  (public domain) and towns from OpenStreetMap (© OpenStreetMap contributors, ODbL). Format: the first line is `O` + the map
+  origin in hex (5 chars latitude, 5 chars longitude, both in 1/10000 degree, 4 chars metres per 1/10000 degree of
+  longitude × 1000), then 6 hex characters per point = x, y in units of 100 m + 2048 relative to the origin; river points, a line `T`, then towns. For another area
+  regenerate the file with its own origin line — the code needs no change.
 
 ### Weather network (`nnpog`)
-Downloads 14 days of hourly temperature for the point in `radar.cfg` from Open-Meteo (HTTP) and trains a network
+Downloads 14 days of hourly temperature for the point in `radar.cfg` from Open-Meteo (HTTPS) and trains a network
 (24 h of temperature differences + time of day → the next 12 h) live. The OLED shows the last 24 h, the network's
 forecast (line) and Open-Meteo's forecast (dots); the bottom line alternates between the network's error and the error of
 the "no change" forecast, both measured on the last 48 h, which the network never trains on. Weights are kept in
@@ -255,28 +258,29 @@ Headless test (30 years): 8200 residents, 4500 jobs, all buildings (720 tiles) p
 |---|---|
 | IRAM 0x40078000–0x40080000 | kernel code, part 2 (`.t2`: vi, assembler, KZ, disassembler, NN); formerly core 1's cache |
 | IRAM 0x40080000–0x4008B000 | kernel code (44 KB, 25 KB used) |
-| IRAM 0x4008B000–0x40094000 | PĘD code (36 KB) |
+| IRAM 0x4008B000–0x40098000 | PĘD code (52 KB) + temporary area at 0x40098000 (4 KB); `.text` also holds the nibble dispatch table and X25519 test vectors (DRAM is full) |
 | DRAM 0x3FFB0000 | kernel data (+ `.bss`: unpacked KZ dictionary), system variables at 0x3FFB8000 |
 | 0x3FFB8800–0x3FFC0000 | NN tensor heap (30 KB) |
 | 0x3FFC0000 | task stacks |
 | 0x3FFCD200–0x3FFCDE84 | Wi-Fi: 1600 B transmit buffer, 4+1600 B receive mailbox (gap after the editor buffer) |
 | 0x3FFC9100 / 0x3FFCE000 / 0x3FFD0000 | editor buffer (16 KB) / sector buffer / library buffer |
 | 0x3FFD4000–0x3FFD8000 | sector tables, vi state, nibble bytecode (0x3FFD5400), assembler (0x3FFD6400), file index (0x3FFD6800) |
-| 0x3FFDA000–0x3FFDF000 | PĘD program data (20 KB) |
+| 0x3FFD8000–0x3FFDF000 | PĘD program data (28 KB) |
+| 0x3FFE0800–0x3FFE3F20 | PĘD dictionary (512 words), marks, local names, buffers; TLSP 0x3FFE3C00 (pinned key), KZ model header 0x3FFE3C80 — unused by ROM after boot |
 | SRAM1 0x3FFE4400–0x3FFFDB00 | KZ tables (~100 KB); from 0x3FFE8000 the Wi-Fi start sequence (82 KB, re-read from flash on `wifi`), after the radio starts the receive ring (KZ pauses reception while it works: `wifi_kzwej/wyj`); 0x3FFEC000–0x3FFF4400: TCP/TLS (state, RSA, handshake) and the `wget` response body (up to 29 KB) — KZ overwrites it, a KZ entry counter aborts the download |
-| flash 0x1000 / 0x360000 / 0x3BF000 / 0x3C0000 | system / old FS (read-only) / FS journal / FS v3 |
+| flash 0x1000 / 0x330000 / 0x360000 / 0x3BF000 / 0x3C0000 | system / learned KZ model (~89 KB, with checksum and image addresses) / old FS (read-only) / FS journal / FS v3 |
 
 ## Limitations
 - no task priorities; no memory protection (like home computers of old);
 - the watchdog guards only core 0 (core 1 is stopped with `kill1`);
-- files can only be sent to the board, not downloaded;
 - Wi-Fi: scan, joining WPA2-PSK (CCMP) networks, DHCP; after `wifi j` the connection stays up
   in the background (task `siec`: ARP, ping 95–100% / ~4 ms, UDP with `udp` and the PĘD words
   `udp>` `udp<` `udpod` `ip` `ip.` `myip`; group key renewal);
-- `wget`: one download at a time, HTTP/1.0, and HTTPS only with TLS 1.2 `TLS_RSA_WITH_AES_128_GCM_SHA256`
-  (RSA key exchange — accepted e.g. by many servers behind Cloudflare; no ECDHE), body up to 29 KB, URL path up to 383 characters;
-  **the server certificate is not verified** (no CA store) — encryption protects against
-  eavesdropping, not against impersonation; do not send passwords with it. No TCP server. No Bluetooth.
+- `wget`: one download at a time, HTTP/1.0, and HTTPS with TLS 1.2: `ECDHE-RSA-AES128-GCM-SHA256`
+  (X25519, forward secrecy; the server's signature over the key is checked) or `RSA-AES128-GCM-SHA256`;
+  body up to 29 KB, URL path up to 383 characters. **The certificate chain is not verified** (no CA store).
+  Instead you can pin a server key: after a download `tlskey ( -- addr )` gives the SHA-256 of its RSA modulus,
+  and `addr tlspin` requires that key on the next `wget` (another key → error -9). No TCP server. No Bluetooth.
 
 ## Wi-Fi without libraries
 The ESP32 radio is undocumented; Espressif brings it up with closed-source libraries.
@@ -303,7 +307,7 @@ The sequence contains calibration values of **one specific** board; on another b
 | `wifi j [SSID]` | join (without a name: SSID and password from `wifi.cfg`), DHCP, then the network runs in the background |
 | `wifi`, `wifi 0` | status / disconnect |
 | `udp a.b.c.d PORT text`, `udp` | send a datagram / show received ones |
-| `wget url`, `wget t` | download (prints the body) / self-test with test vectors |
+| `wget url`, `wget t` | download (prints the body) / self-test with test vectors (incl. RFC 7748 X25519) |
 
 ### DNS, TCP, TLS, HTTP (`src/net.S`, `src/tls.S`)
 Everything runs in the `siec` task (it shares the hardware AES with CCMP): `net_krok` drives the stages
@@ -311,12 +315,12 @@ Everything runs in the `siec` task (it shares the hardware AES with CCMP): `net_
 `tcp_odb` and `dns_odb` receive segments from `ip_obsluz`. DNS cache: the last name and its address are reused for
 10 minutes, and when the DNS server does not answer, the last known address is used. TCP: MSS 1400, window 5600 B
 (the receive ring has 9 slots), out-of-order segments dropped (duplicate ACKs),
-retransmission of own data every 1 s. TLS 1.2: ClientHello with SNI, RSA modulus from the first
-certificate (searching for the rsaEncryption OID), PKCS#1 v1.5 via Montgomery exponentiation
+retransmission of SYN and own data after 0.3 / 0.6 / 1.2 / 2 s. TLS 1.2: ClientHello with SNI, RSA modulus from the first
+certificate (searching for the rsaEncryption OID), X25519 (Montgomery ladder, 8×32-bit limbs, ~29 ms), PKCS#1 v1.5 via Montgomery exponentiation
 (32-bit words, `mull`/`muluh`), PRF/HMAC/SHA-256 in software, AES-GCM (bitwise GHASH);
 records decrypted on the fly in 16-byte blocks with tag verification, the server's Finished
 checked before the request is sent.
-`wget` error codes: -1 no network, -2 DNS, -3 TCP, -4 TLS, -5 timeout, -6 busy, -7 KZ running, -8 bad URL, -NNN HTTP status.
+`wget` error codes: -1 no network, -2 DNS, -3 TCP, -4 TLS, -5 timeout, -6 busy, -7 KZ running, -8 bad URL, -9 pinned key mismatch, -NNN HTTP status.
 Example: `wget https://opendata.adsb.fi/api/v2/lat/52.2297/lon/21.0122/dist/25` — ~0.6 s.
 
 ## License

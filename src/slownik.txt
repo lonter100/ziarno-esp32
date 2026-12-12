@@ -1,0 +1,245 @@
+( KOSTKA 3D: strzalki obracaja, spacja pauza, q koniec; fps w rogu )
+arr vx 8 arr vy 8 arr vz 8 arr sx 8 arr sy 8
+var a var b var ca var sa var cb var sb
+var go var jedz var fr var t0 var fps
+: pn loc{ n c r } 3 [ c 2 + i - r n 10 mod 48 + chr n 10 / to n ] ;
+: init 8 [ i 1 and { 20 | -20 } i 4 * vx + !
+ i 2 and { 20 | -20 } i 4 * vy + !
+ i 4 and { 20 | -20 } i 4 * vz + ! ] ;
+( obrot wokol osi Y o kat a i X o kat b, rzut perspektywiczny )
+: pv loc{ x y z k }
+ x ca @ f* z sa @ f* - x sa @ f* z ca @ f* + to z to x
+ y cb @ f* z sb @ f* - y sb @ f* z cb @ f* + to z to y
+ x 64 * z 90 + / 64 + k 4 * sx + !
+ y 64 * z 90 + / 32 + k 4 * sy + ! ;
+: edges 8 [ 3 [ j 1 i << and not
+ { j 4 * sx + @ j 4 * sy + @
+ j 1 i << or dup 4 * sx + @ swap 4 * sy + @ line } ] ] ;
+: frm a @ cos ca ! a @ sin sa ! b @ cos cb ! b @ sin sb !
+ 8 [ i 4 * vx + @ i 4 * vy + @ i 4 * vz + @ i pv ]
+ hold clr edges fps @ 13 0 pn show ;
+: klaw key? dup 0 = { drop exit }
+ dup 32 = { jedz @ not jedz ! }
+ dup 128 = { b @ 10 + 360 mod b ! } dup 129 = { b @ 350 + 360 mod b ! }
+ dup 130 = { a @ 10 + 360 mod a ! } dup 131 = { a @ 350 + 360 mod a ! }
+ 113 = { 0 go ! } ;
+: main init gfx 0 a ! 20 b ! 1 go ! 1 jedz ! 0 fr ! t t0 ! 0 fps !
+ begin klaw jedz @ { a @ 3 + 360 mod a ! b @ 2 + 360 mod b ! } frm
+ 1 fr +! t t0 @ - 999 > { fr @ fps ! 0 fr ! t t0 ! }
+ go @ not until txt ." fps " fps @ . cr sys @ { s" menu" chain } ;
+main
+( MENU: w/s lub strzalki, Enter/spacja uruchamia, 1-6 wprost, q = shell )
+var sel
+arr pr 6
+: tx loc{ s c r } begin s c@ dup while c r rot chr c 1+ to c s 1+ to s repeat drop ;
+: hl 0 sel @ 1+ 8 * 128 8 2 box ;
+: init s" wazai" pr ! s" waz" pr 4 + ! s" tetris" pr 8 + !
+ s" pong" pr 12 + ! s" kostka" pr 16 + ! ;
+: rys gfx clr s" ZIARNO v0.9" 2 0 tx 0 0 128 8 2 box
+ s" 1 Waz - AI" 1 1 tx s" 2 Waz - graj" 1 2 tx
+ s" 3 Tetris" 1 3 tx s" 4 Pong" 1 4 tx
+ s" 5 Kostka 3D" 1 5 tx s" 6 Shell" 1 6 tx
+ s" w/s Enter q" 2 7 tx hl ;
+: shell 0 sys ! clr txt cls ." (menu: load menu)" cr bye ;
+: start sel @ 5 = { shell } 1 sys ! sel @ 4 * pr + @ chain txt bye ;
+: mv loc{ d } hl sel @ d + 6 + 6 mod sel ! hl ;
+: klaw key
+ dup 119 = over 128 = or { -1 mv }
+ dup 115 = over 129 = or { 1 mv }
+ dup 13 = over 32 = or { start }
+ dup 49 - dup 0 < not swap 6 < and { dup 49 - sel ! start }
+ 113 = { shell } ;
+init 0 sel ! rys 0 [ klaw ]
+( PONG: w/s lub strzalki, x = AI gra za ciebie, q koniec; do 9 )
+var bx var by var vx var vy var ly var ry var sl var sr var go var ai
+const PH 14
+: tx loc{ s c r } begin s c@ dup while c r rot chr c 1+ to c s 1+ to s repeat drop ;
+: pad loc{ x y k } x y 3 PH k box ;
+: ball loc{ k } bx @ 4 >> by @ 4 >> 2 2 k box ;
+: wyn sl @ 48 + 6 0 rot chr sr @ 48 + 9 0 rot chr ;
+: serve 1024 bx ! 576 by ! 2 rnd { 24 | -24 } vx !
+ 3 rnd 1- 8 * vy ! ;
+: szyb vx @ abs 17 * 16 / 60 min ;
+: hitl loc{ o } szyb vx ! o 7 - 4 * vy ! 80 bx ! ;
+: hitr loc{ o } szyb negate vx ! o 7 - 4 * vy ! 1936 bx ! ;
+: chkl bx @ 4 >> dup 5 > swap 1 < or vx @ 0 > or { exit }
+ by @ 4 >> ly @ - 1+ dup 0 < over PH > or { drop | hitl } ;
+: chkr bx @ 4 >> dup 121 < swap 125 > or vx @ 0 < or { exit }
+ by @ 4 >> ry @ - 1+ dup 0 < over PH > or { drop | hitr } ;
+: out bx @ 0 < { 1 sr +! serve } bx @ 2016 > { 1 sl +! serve } ;
+: mvb 0 ball vx @ bx +! vy @ by +!
+ by @ 144 < { 144 by ! vy @ negate vy ! }
+ by @ 976 > { 976 by ! vy @ negate vy ! } ;
+( AI: do pilki gdy leci do mnie, inaczej do srodka; max 2 px na klatke )
+: aim loc{ y d } d { by @ 4 >> 6 - | 29 } y -
+ dup 2 > { drop 2 } dup -2 < { drop -2 } ;
+: mvl loc{ d } d 0 = { exit } 2 ly @ 0 pad
+ ly @ d + 9 max 63 PH - min ly ! 2 ly @ 1 pad ;
+: mvr loc{ d } d 0 = { exit } 123 ry @ 0 pad
+ ry @ d + 9 max 63 PH - min ry ! 123 ry @ 1 pad ;
+: klaw key? dup 0 = { drop exit }
+ dup 119 = over 128 = or { -4 mvl }
+ dup 115 = over 129 = or { 4 mvl }
+ dup 120 = { ai @ not ai ! }
+ 113 = { 0 go ! } ;
+: krok klaw ai @ { ly @ vx @ 0 < aim mvl }
+ ry @ vx @ 0 > aim mvr mvb chkl chkr out 1 ball wyn ;
+: graj gfx clr 0 sl ! 0 sr ! 1 go ! 25 ly ! 25 ry !
+ 0 8 127 8 line serve 2 ly @ 1 pad 123 ry @ 1 pad
+ begin krok 16 ms sl @ 9 < sr @ 9 < and go @ and not until ;
+: main 0 ai ! begin graj go @ not { 1 | sl @ 9 =
+ { s" WYGRALES!" 4 | s" AI WYGRALO" 3 } 3 tx
+ s" r:znowu q:wyjdz" 0 7 tx
+ begin key dup 114 = over 113 = or not while drop repeat
+ 113 = } until txt ." pong " sl @ . ." : " sr @ . cr
+ sys @ { s" menu" chain } ;
+main
+( popcount: asm vs PED )
+code pcnt  ( n -- liczba jedynek )
+  pop a2
+  movi a3, 0
+p1: beqz a2, p2      ( petla po bitach )
+  addi a4, a2, -1
+  and a2, a2, a4
+  addi a3, a3, 1
+  j p1
+p2: push a3
+  ret
+end-code
+: pped loc{ n } 0 begin n while n n 1- and to n 1+ repeat ;
+n: pnib loc{ n } 0 begin n while n n 1- and to n 1+ repeat ;
+: ta 0 100000 [ i pcnt + ] ;
+: tp 0 100000 [ i pped + ] ;
+: tn 0 100000 [ i pnib + ] ;
+( autostart: powitanie i menu; bez menu: rm start albo vi start )
+."Witaj w ZIARNIE! help = polecenia" cr
+s" menu" chain
+( TETRIS: a/d lub strzalki, w obrot, s w dol, spacja zrzut, q koniec )
+buf bd 200
+arr sh 7
+arr pt 5
+var px var py var pm var pk var nk
+var sc var hi var ln var go var spd var lt var nl var dead
+$00F0 sh ! $0066 sh 4 + ! $0072 sh 8 + ! $0036 sh 12 + !
+$0063 sh 16 + ! $0071 sh 20 + ! $0074 sh 24 + !
+0 pt ! 40 pt 4 + ! 100 pt 8 + ! 300 pt 12 + ! 1200 pt 16 + !
+: cel loc{ x y k } x 3 * 2 + y 3 * 2 + 3 3 k box ;
+: tx loc{ s c r } begin s c@ dup while c r rot chr c 1+ to c s 1+ to s repeat drop ;
+: pn loc{ n c r } 6 [ c 5 + i - r n 10 mod 48 + chr n 10 / to n ] ;
+( obrot maski 4x4 w kwadracie n x n )
+: rotn loc{ m n } 0 n [ n [ m n 1- i - 4 * j + >> 1 and j 4 * i + << or ] ] ;
+: rot1 loc{ m k } k 1 = { m exit } k 0 = { m 4 rotn exit } m 3 rotn ;
+: cellok loc{ x y } x 0 < x 9 > or y 19 > or { 0 exit }
+ y 0 < { 1 exit } y 10 * x + bd + c@ not ;
+: fits loc{ m x y } 16 [ m i >> 1 and
+ { x i 3 and + y i 2 >> + cellok not { 0 exit } } ] 1 ;
+: dp loc{ m x y k } 16 [ m i >> 1 and
+ { x i 3 and + y i 2 >> + dup 0 < { drop drop | k cel } } ] ;
+: lock loc{ m x y } 16 [ m i >> 1 and { y i 2 >> + dup 0 <
+ { drop 1 dead ! | 10 * x i 3 and + + bd + 1 swap c! } } ] ;
+: full loc{ y } 1 10 [ y 10 * i + bd + c@ and ] ;
+: kill loc{ y } y { y [ y i - 10 * bd + dup 10 - swap
+ 10 [ over i + c@ over i + c! ] drop drop ] }
+ 10 [ 0 i bd + c! ] ;
+: lines 0 nl ! 20 [ i full { i kill 1 nl +! } ] ;
+: drawbd 20 [ 10 [ i j j 10 * i + bd + c@ cel ] ] ;
+: dpn loc{ m } 104 40 12 12 0 box
+ 16 [ m i >> 1 and { i 3 and 3 * 104 + i 2 >> 3 * 40 + 3 3 1 box } ] ;
+: hud sc @ 5 2 pn hi @ 5 4 pn ln @ 5 7 pn ;
+: newp nk @ pk ! 7 rnd nk ! pk @ 4 * sh + @ pm ! 3 px ! -1 py !
+ nk @ 4 * sh + @ dpn
+ pm @ px @ py @ fits not { 0 go ! } pm @ px @ py @ 1 dp ;
+: try loc{ m x y } m x y fits not { 0 exit }
+ pm @ px @ py @ 0 dp m pm ! x px ! y py ! m x y 1 dp 1 ;
+: land pm @ px @ py @ lock dead @ { 0 go ! exit } lines
+ nl @ { nl @ 4 * pt + @ sc +! nl @ ln +! drawbd
+ 500 ln @ 25 * - 80 max spd ! } hud newp ;
+: fall pm @ px @ py @ 1+ try not { land } ;
+: hard begin pm @ px @ py @ 1+ try while 2 sc +! repeat land ;
+: turn pm @ pk @ rot1 dup px @ py @ try { drop exit }
+ dup px @ 1- py @ try { drop exit } px @ 1+ py @ try drop ;
+: klaw key? dup 0 = { drop exit }
+ dup 97 = over 131 = or { pm @ px @ 1- py @ try drop }
+ dup 100 = over 130 = or { pm @ px @ 1+ py @ try drop }
+ dup 119 = over 128 = or { turn }
+ dup 115 = over 129 = or { fall 1 sc +! hud }
+ dup 32 = { hard }
+ 113 = { 0 go ! } ;
+: start gfx clr 200 [ 0 i bd + c! ] 0 sc ! 0 ln ! 0 dead !
+ 1 go ! 500 spd ! t lt !
+ 1 1 1 62 line 32 1 32 62 line 1 62 32 62 line 1 1 32 1 line
+ s" TETRIS" 5 0 tx s" PKT" 5 1 tx s" REK" 5 3 tx
+ s" NAST" 5 5 tx s" LIN" 5 6 tx
+ 7 rnd nk ! newp hud ;
+: graj start begin klaw t lt @ - spd @ > { t lt ! fall }
+ 2 ms go @ not until
+ sc @ hi @ > { sc @ hi ! hi 4 s" tetris.hi" fwrite } hud ;
+: main hi s" tetris.hi" fread 4 = not { 0 hi ! }
+ begin graj 40 40 88 24 0 box s" KONIEC" 5 5 tx
+ s" r:znowu" 5 6 tx s" q:wyjdz" 5 7 tx
+ begin key dup 114 = over 113 = or not while drop repeat
+ 113 = until txt ." wynik " sc @ . ." rekord " hi @ . cr
+ sys @ { s" menu" chain } ;
+main
+( WAZ sam gra: AI bez konca, q konczy )
+uses wazlib
+0 [ 1 ai ! graj qq @ { sys @ { s" menu" chain } bye } ]
+( wazlib: plansza 32x16, komorka c = y*32+x )
+arr g 128
+arr bd 512
+arr vs 128
+arr qu 512
+var hd var ln var dir var fd var go
+var ai var qq var nh var ea var bs var bd2
+var qh var qt
+: nb loc{ c d } c 31 and c 5 >>
+ d 0 = { swap 1+ 31 and swap }
+ d 1 = { 1+ 15 and }
+ d 2 = { swap 1- 31 and swap }
+ d 3 = { 1- 15 and }
+ 5 << or ;
+: cel loc{ c k } c 31 and 4 * c 5 >> 4 * 4 4 k box ;
+: dot loc{ c } c 31 and 4 * 1+ c 5 >> 4 * 1+ 2 2 1 box ;
+: hc hd @ 4 * bd + @ ;
+: tail hd @ ln @ - 1+ 511 and 4 * bd + @ ;
+: food begin 512 rnd dup g + c@ while drop repeat
+ dup fd ! dot ;
+: dist loc{ c } c 31 and fd @ 31 and - abs
+ dup 32 swap - min
+ c 5 >> fd @ 5 >> - abs dup 16 swap - min + ;
+( ile wolnych komorek osiagalnych z c, do ln+2 )
+: flood loc{ c } 128 [ 0 i 4 * vs + ! ]
+ c qu ! 1 c vs + c! 0 qh ! 1 qt !
+ begin qh @ qt @ < qt @ ln @ 2 + < and while
+  qh @ 4 * qu + @ 1 qh +!
+  4 [ dup i nb dup g + c@ over vs + c@ or
+   { drop | 1 over vs + c! qt @ 4 * qu + ! 1 qt +! } ]
+  drop repeat qt @ ;
+: score loc{ c } c dist c flood ln @ < { 1000 + } ;
+: think 99999 bs ! dir @ bd2 !
+ 4 [ hc i nb dup g + c@ not
+  { dup score dup bs @ < { bs ! i bd2 ! | drop } }
+  drop ] bd2 @ dir ! ;
+: setd dup 2 + 3 and dir @ = { drop | dir ! } ;
+: klaw key? dup 100 = over 130 = or { 0 setd }
+ dup 115 = over 129 = or { 1 setd }
+ dup 97 = over 131 = or { 2 setd }
+ dup 119 = over 128 = or { 3 setd }
+ dup 120 = { ai @ not ai ! }
+ 113 = { 0 go ! 1 qq ! } ;
+: step hc dir @ nb nh ! nh @ fd @ = ea !
+ ea @ not { tail dup 0 cel 0 swap g + c! }
+ nh @ g + c@ { 0 go ! exit }
+ hd @ 1+ 511 and hd ! nh @ hd @ 4 * bd + !
+ 1 nh @ g + c! nh @ 1 cel
+ ea @ { 1 ln +! food } ;
+: start gfx clr 128 [ 0 i 4 * g + ! ]
+ 4 [ 264 i + i 4 * bd + ! 1 264 i + g + c!
+ 264 i + 1 cel ] 3 hd ! 4 ln ! 0 dir ! 1 go !
+ 0 qq ! food ;
+: graj start begin klaw ai @ { think } step
+ ai @ { 25 | 90 } ms go @ not until
+ 1000 ms txt ." dlugosc " ln @ . cr ;
+( WAZ: wsad lub strzalki, x = AI wl/wyl, q koniec )
+uses wazlib
+0 ai ! graj sys @ { s" menu" chain }

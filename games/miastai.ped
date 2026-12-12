@@ -1,0 +1,3 @@
+( MIASTKO: AI buduje miasto samo; x oddaje sterowanie, q konczy )
+uses miastlib
+1 ai ! main

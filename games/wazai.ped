@@ -1,0 +1,3 @@
+( WAZ sam gra: AI bez konca, q konczy )
+uses wazlib
+0 [ 1 ai ! graj qq @ { sys @ { s" menu" chain } bye } ]

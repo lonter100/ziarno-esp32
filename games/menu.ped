@@ -1,0 +1,27 @@
+( MENU: w/s lub strzalki, Enter/spacja uruchamia, 1-9 wprost, q = shell )
+var sel var top var ri
+arr pr 9
+arr nm 9
+: tx loc{ s c r } begin s c@ dup while c r rot chr c 1+ to c s 1+ to s repeat drop ;
+: hl 0 sel @ top @ - 1+ 8 * 128 8 2 box ;
+: init s" wazai" pr ! s" waz" pr 4 + ! s" tetris" pr 8 + !
+ s" pong" pr 12 + ! s" kostka" pr 16 + ! s" miastko" pr 20 + ! s" miastai" pr 24 + !
+ s" radar" pr 28 + ! s" nnpog" pr 32 + !
+ s" 1 Waz - AI" nm ! s" 2 Waz - graj" nm 4 + ! s" 3 Tetris" nm 8 + !
+ s" 4 Pong" nm 12 + ! s" 5 Kostka 3D" nm 16 + ! s" 6 Miastko" nm 20 + !
+ s" 7 Miastko - AI" nm 24 + ! s" 8 Radar samolotow" nm 28 + !
+ s" 9 Siec - pogoda" nm 32 + ! ;
+: rys gfx clr s" ZIARNO 0.14 q:sh" 0 0 tx 0 0 128 8 2 box
+ 0 ri ! begin ri @ 7 < while ri @ top @ + 4 * nm + @ 1 ri @ 1+ tx ri @ 1+ ri ! repeat hl ;
+: shell 0 sys ! clr txt cls ." (menu: load menu)" cr bye ;
+: start 1 sys ! sel @ 4 * pr + @ chain txt bye ;
+: mv loc{ d } sel @ d + 9 + 9 mod sel !
+ sel @ top @ < { sel @ top ! }
+ top @ 6 + sel @ < { sel @ 6 - top ! } rys ;
+: klaw key
+ dup 119 = over 128 = or { -1 mv }
+ dup 115 = over 129 = or { 1 mv }
+ dup 13 = over 32 = or { start }
+ dup 49 - dup 0 < not swap 9 < and { dup 49 - sel ! start }
+ 113 = { shell } ;
+init 0 sel ! 0 top ! rys 0 [ klaw ]

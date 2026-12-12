@@ -1,0 +1,188 @@
+( RADAR: samoloty wokol wybranego punktu, na zywo, bez laptopa. )
+( Co 10 s HTTPS z opendata.adsb.fi; tarcza z wskazowka, mapa: Wisla, miasta, )
+( sylwetki wg kursu ze sladem, echo po przejsciu wskazowki, alarm gdy blisko. )
+( Pliki: radar.cfg ustawienia - tworzy sie sam, radar.map mapa, radar.sta statystyki dnia. )
+( Klawisze: q wyjscie, +/- zasieg 10/25/50/100 km, w/s wybor samolotu, )
+( spacja lista, i statystyki, p pogoda. 23-6: ekran zgaszony, klawisz budzi na 2 min. )
+( Pogoda co 10 min z Open-Meteo, zwyklym HTTP: wspolrzedne ida nieszyfrowane. )
+( uwaga: 0 [ ... ] to petla bez konca, stad straze przy nn pn nm nt )
+uses radlib
+( --- rysowanie: tarcza z lewej, srodek CX CY, promien R = zasieg --- )
+: zaok 32768 + 16 >> ;
+: wek loc{ n h } h sin n * zaok h cos n * negate zaok ;
+: mpx R * zm @ / ;
+: wkole dup * swap dup * + R 1- dup * > not ;
+: okrag loc{ r k } 360 k / [ CX r i k * sin * zaok + CY r i k * cos * zaok - 1 plot ] ;
+: kreska loc{ h } CX R 3 - h sin * zaok + CY R 3 - h cos * zaok -
+ CX R h sin * zaok + CY R h cos * zaok - line ;
+( panel i napisy: znaki 8x8, kolumny 0-15, wiersze 0-7 )
+: oc kx @ 16 < { kx @ ky @ rot chr 1 kx +! | drop } ;
+: ot begin dup c@ dup while oc 1+ repeat drop drop ;
+: od2 dup 10 / 48 + oc 10 mod 48 + oc ;
+: odn dup 9 > { dup 10 / odn } 10 mod 48 + oc ;
+: gdzie ky ! kx ! ;
+: tarcza R 3 okrag 15 8 okrag 0 kreska 90 kreska 180 kreska 270 kreska
+ CX 1- CY 1- 3 3 1 box 0 0 78 chr 0 7 gdzie zas @ odn ;
+: wskaz CX CY CX R kat @ sin * zaok + CY R kat @ cos * zaok - line ;
+: pkt loc{ x y } x mpx to x y mpx to y x y wkole { CX x + CY y - 1 plot } ;
+: rzeka 0 loc{ k } nm @ 0 = { exit } zas @ 50 < { 1 | 2 } to k nm @ k / dup 1 < { drop exit }
+ [ i k * dup rzx ak swap rzy ak pkt ] ;
+: miasto loc{ x y } x mpx to x y mpx to y x y wkole { CX x + CY y - 2 2 1 box } ;
+: miasta nt @ 0 = { exit } nt @ [ i mtx ak i mty ak miasto ] ;
+( sylwetka: kadlub 8 px wzdluz kursu, skrzydla 8 px, statecznik 4 px )
+: ikona 0 0 0 0 loc{ x y h a b c d } 4 h wek to b to a 4 h 90 + wek to d to c
+ 2 h 90 + wek ey ! ex !
+ x a + y b + x a - y b - line
+ x c + y d + x c - y d - line
+ x a - ex @ + y b - ey @ + x a - ex @ - y b - ey @ - line ;
+: ramka loc{ x y } x 6 - y 6 - x 6 + y 6 - line x 6 + y 6 - x 6 + y 6 + line
+ x 6 + y 6 + x 6 - y 6 + line x 6 - y 6 + x 6 - y 6 - line ;
+: samol 0 0 0 loc{ k x y e } el @ 60000 min to e
+ k x0 ak k vx ak e * 1000 / + mpx to x k y0 ak k vy ak e * 1000 / + mpx to y
+ x y wkole not { exit } CX x + to x CY y - to y x y k tr ak ikona
+ kat @ k kr ak - 720 + 360 mod 40 < { x 1+ y k tr ak ikona }
+ selh @ 0 <> k hx ak selh @ = and { x y ramka } ;
+: flota nn @ 0 = { exit } nn @ [ i blisko { i samol } ] ;
+: odc loc{ a b c d } a mpx to a b mpx to b c mpx to c d mpx to d
+ a b wkole c d wkole and { CX a + CY b - CX c + CY d - line } ;
+: hp loc{ s j } s 8 * s sn ak 1- j - 7 and + dup hx8 ak swap hy8 ak ;
+: slad 0 loc{ s n } s sn ak 8 min to n n 2 < { exit } n 1- [ s i hp s i 1+ hp odc ] ;
+: trasy NS [ i sth ak { i slad } ] ;
+( strzalka w kolumnie 15: w dol = nadlatuje, w gore = odlatuje )
+: strz loc{ k w } w 8 * to w k gs ak 30 < { exit } 123 w 1+ 123 w 6 + line k zbl? {
+ 120 w 3 + 123 w 6 + line 126 w 3 + 123 w 6 + line |
+ 120 w 4 + 123 w 1+ line 126 w 4 + 123 w 1+ line } ;
+: wys 0 loc{ a h } a 0 < { s" ziem" ot exit } a 3048 * 1000000 / to h
+ h 100 < { 32 oc } h 10 / odn 46 oc h 10 mod 48 + oc ;
+: kmwys loc{ k w } 8 w gdzie k ds ak km dup 10 < { 32 oc } odn 107 oc 12 w gdzie k al ak wys ;
+: wpis loc{ k w } 8 w gdzie k 8 * cs + ot k w strz k w 1+ kmwys ;
+: lista pn @ 0 = { 8 3 gdzie tnow @ { s" pusto" | s" pobieram" } ot exit }
+ pn @ 3 min [ i po ak i 2 * 2 + wpis ] ;
+n: pion loc{ v } v 508 * 100000 / to v v 0 = { s" poziomo" ot exit }
+ v 0 > { 43 | 45 } oc v abs odn s" m/s" ot ;
+n: szcz z0 loc{ k s } 8 2 gdzie k 8 * cs + ot k 2 strz 8 3 gdzie k 5 * ty + ot k 4 kmwys
+ 8 5 gdzie k gs ak 1852 * 1000 / odn s" km/h" ot 8 6 gdzie k vr ak pion
+ 8 7 gdzie k nad to s s 0 < not { s" nad " ot s 60 / odn 58 oc s 60 mod od2 exit }
+ k zbl? { s" zbliza" | s" oddala" } ot ;
+n: staty. 8 2 gdzie s" dzis:" ot 8 3 gdzie st 4 + @ odn s"  lot" ot
+ st 8 + @ 0 = { exit } 8 4 gdzie s" najniz:" ot 8 5 gdzie st 12 + ot 8 6 gdzie st 8 + @ wys s" km" ot ;
+n: stan 64 56 64 8 0 box 8 7 gdzie berr @ { s" blad -" ot berr @ negate odn exit }
+ s" dane " ot el @ 1000 / odn 115 oc ;
+: panel 11 0 gdzie godz 3600 / od2 58 oc godz 3600 mod 60 / od2
+ 8 1 gdzie alarm @ { t 300 / 1 and { s" !BLISKO" ot } | s" lotow " ot ile @ odn }
+ sel @ 0 < not { sel @ po ak szcz | pm @ { staty. | lista } }
+ berr @ el @ 25000 > or { stan } ;
+n: kier 22 + 45 / 8 mod 2 * s" N NEE SES SWW NW" + dup c@ emit 1+ c@ dup 32 = { drop | emit } ;
+( --- POGODA: Open-Meteo, aktualna i jutro --- )
+n: padres url bp ! s" http://api.open-meteo.com/v1/forecast?latitude=" st$ szer @ 4 nr
+ s" &longitude=" st$ dlug @ 4 nr s" &current=temperature_2m,relative_humidity_2m," st$
+ s" apparent_temperature,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m" st$
+ s" &daily=weather_code,temperature_2m_max,temperature_2m_min" st$
+ s" &forecast_days=2&timezone=auto" st$ 0 ch ;
+: drugi begin dup at 44 <> while 1+ repeat 1+ ;
+n: ppole loc{ p } p s" current" klucz { 1 psek ! exit } p s" daily" klucz { 2 psek ! exit }
+ p s" current_units" klucz { 0 psek ! exit } p s" daily_units" klucz { 0 psek ! exit }
+ psek @ 1 = { p s" temperature_2m" klucz { p 17 + 1 liczba ptem ! exit }
+ p s" relative_humidity_2m" klucz { p 23 + 0 liczba pwil ! exit }
+ p s" apparent_temperature" klucz { p 23 + 1 liczba podcz ! exit }
+ p s" weather_code" klucz { p 15 + 0 liczba pkod ! exit }
+ p s" pressure_msl" klucz { p 15 + 0 liczba pcis ! exit }
+ p s" wind_speed_10m" klucz { p 17 + 0 liczba pwia ! exit }
+ p s" wind_direction_10m" klucz { p 21 + 0 liczba pkier ! } exit }
+ psek @ 2 = { p s" weather_code" klucz { p 15 + drugi 0 liczba jkod ! exit }
+ p s" temperature_2m_max" klucz { p 21 + drugi 1 liczba jmax ! exit }
+ p s" temperature_2m_min" klucz { p 21 + drugi 1 liczba jmin ! } } ;
+n: pskan 0 psek ! len @ 1 < { exit } len @ [ i at 34 = { i ppole } ] ;
+n: kateg dup 2 < { drop 0 exit } dup 2 = { drop 1 exit } dup 3 = { drop 2 exit }
+ dup 50 < { drop 3 exit } dup 60 < { drop 4 exit } dup 70 < { drop 5 exit } dup 80 < { drop 6 exit }
+ dup 83 < { drop 5 exit } dup 90 < { drop 6 exit } drop 7 ;
+n: opis dup 0 = { drop s" bezchmurnie" exit } dup 1 = { drop s" prawie pogodnie" exit }
+ dup 2 = { drop s" zachmurzenie" exit } dup 3 = { drop s" pochmurno" exit } dup 50 < { drop s" mgla" exit }
+ dup 56 < { drop s" mzawka" exit } dup 60 < { drop s" marznaca mzawka" exit }
+ dup 61 = { drop s" slaby deszcz" exit } dup 63 = { drop s" deszcz" exit } dup 65 = { drop s" ulewa" exit }
+ dup 70 < { drop s" marznacy deszcz" exit } dup 71 = { drop s" slaby snieg" exit }
+ dup 73 = { drop s" snieg" exit } dup 75 = { drop s" sniezyca" exit } dup 80 < { drop s" krupa sniezna" exit }
+ dup 82 < { drop s" przelotny deszcz" exit } dup 83 < { drop s" silne ulewy" exit }
+ dup 86 < { drop s" przelotny snieg" exit } dup 90 < { drop s" silny snieg" exit }
+ 96 < { s" burza" exit } s" burza z gradem" ;
+n: opisk kateg dup 0 = { drop s" pogodnie" exit } dup 1 = { drop s" chmury" exit }
+ dup 2 = { drop s" pochmurno" exit } dup 3 = { drop s" mgla" exit } dup 4 = { drop s" mzawka" exit }
+ dup 5 = { drop s" deszcz" exit } 6 = { s" snieg" exit } s" burza" ;
+n: n. dup 9 > { dup 10 / n. } 10 mod 48 + emit ;
+n: t1. dup 0 < { 45 emit negate } dup 10 / n. 46 emit 10 mod 48 + emit ;
+n: pkons cr ." POGODA: " ptem @ t1. ."  C, odczuwalna " podcz @ t1. ."  C, " pkod @ opis type
+ ." , wilgotnosc " pwil @ . ." %, " pcis @ . ." hPa, wiatr " pwia @ . ." km/h z " pkier @ kier cr
+ ." jutro: " jmin @ t1. ."  .. " jmax @ t1. ."  C, " jkod @ opis type cr ;
+n: pogoda padres url wget len ! adr ! len @ 0 < { len @ pbl ! t 540000 - tpog !
+ ." blad pogody " len @ . cr exit } 0 pbl ! pskan t tpog ! 1 pmam ! pkons ;
+( rysowanie pogody: cyfry 7-segmentowe 12x22, ikony 24x24 wokol 100 17 )
+: maska 2 * s" 3F065B4F666D7D077F6F" + dup hc 16 * swap 1+ hc + ;
+: cyf7 loc{ x y m } m 1 and { x y 12 3 1 box } m 2 and { x 9 + y 3 11 1 box }
+ m 4 and { x 9 + y 10 + 3 12 1 box } m 8 and { x y 19 + 12 3 1 box }
+ m 16 and { x y 10 + 3 12 1 box } m 32 and { x y 3 11 1 box } m 64 and { x y 9 + 12 3 1 box } ;
+: zaokr dup 0 < { 5 - | 5 + } 10 / ;
+: tc zaokr dup 0 < { 45 oc negate } odn ;
+: kiers 22 + 45 / 8 mod 2 * s" N NEE SES SWW NW" + dup c@ oc 1+ c@ dup 32 = { drop | oc } ;
+: duza 2 0 loc{ v x n } v abs 10 / to n v 0 < { x 10 64 cyf7 x 15 + to x }
+ n 9 > { x 10 n 10 / maska cyf7 x 15 + to x } x 10 n 10 mod maska cyf7 x 15 + to x
+ x 1+ 10 1 plot x 11 1 plot x 2 + 11 1 plot x 1+ 12 1 plot
+ x 11 + 8 / 1 gdzie 67 oc x 4 + 8 / 3 gdzie 46 oc v abs 10 mod 48 + oc ;
+: kolo 0 0 loc{ x y r d w } r 2 * 1+ [ i r - to d r r * d d * - sqrt to w
+ x w - y d + x w + y d + line ] ;
+: prom loc{ x y a } 6 a wek y + swap x + swap 9 a wek y + swap x + swap line ;
+: slonce loc{ x y } x y 4 kolo 8 [ x y i 45 * prom ] ;
+: chmura loc{ x y } x 6 - y 2 + 5 kolo x 1+ y 2 - 7 kolo x 8 + y 2 + 5 kolo x 6 - y 2 + 14 6 1 box ;
+: ikonap kateg loc{ k } k 0 = { 100 17 slonce exit } k 1 = { 108 17 slonce 96 19 chmura exit }
+ k 3 = { 4 [ 88 i 5 * 11 + 112 i 5 * 11 + line ] exit } 100 17 chmura
+ k 4 = { 3 [ 94 i 6 * + 28 1 plot 96 i 6 * + 31 1 plot ] }
+ k 5 = { 3 [ 95 i 6 * + 26 93 i 6 * + 31 line ] }
+ k 6 = { 3 [ 94 i 6 * + 26 over 31 line 92 i 6 * + 28 over 4 + 28 line ] }
+ k 7 = { 101 25 98 28 line 98 28 102 28 line 102 28 99 31 line } ;
+: pogek hold clr 0 0 gdzie s" POGODA" ot 11 0 gdzie godz 3600 / od2 58 oc godz 3600 mod 60 / od2
+ 0 0 128 8 2 box pmam @ 0 = { 0 3 gdzie pbl @ { s" blad pogody -" ot pbl @ negate odn |
+ s" pobieram..." ot } show exit } ptem @ duza pkod @ ikonap
+ t 4000 / 1 and { 0 4 gdzie s" jutro: " ot jkod @ opisk ot 0 5 gdzie jmin @ tc s" .." ot jmax @ tc 67 oc |
+ 0 4 gdzie pkod @ opis ot 0 5 gdzie s" odczuwalna " ot podcz @ tc 67 oc }
+ 0 6 gdzie s" wilg " ot pwil @ odn s" % " ot pcis @ odn s" hPa" ot
+ 0 7 gdzie s" wiatr " ot pwia @ odn s" km/h " ot pkier @ kiers show ;
+: klatka t tpob @ - el ! noc? { hold clr show exit } ekr @ { pogek exit }
+ hold clr rzeka miasta tarcza trasy flota wskaz panel show ;
+( --- konsola --- )
+n: d2 dup 10 / 48 + emit 10 mod 48 + emit ;
+n: klinia z0 loc{ k s } k 8 * cs + type 9 emit k 5 * ty + type 9 emit k ds ak km . ." km "
+ k al ak dup 0 < { drop ." na ziemi" | 3048 * 10000 / . ." m" } ."  od " k kr ak kier
+ ."  na " k tr ak kier k nad to s s 0 < not { ."  NAD TOBA za " s 60 / . ." min " s 60 mod . ." s" |
+ k gs ak 30 > { k zbl? { ."  zbliza sie" | ."  oddala sie" } } } cr ;
+n: kons cr ." RADAR " zas @ . ." km, godz. " godz 3600 / d2 58 emit godz 3600 mod 60 / d2 cr
+ pn @ 0 = { ." niebo puste" cr | pn @ [ i po ak klinia ] }
+ ." dzis: " st 4 + @ . ." lotow" st 8 + @ { ." , najnizej " st 12 + type ."  "
+ st 8 + @ 3048 * 10000 / . ." m" } cr ;
+( --- petla glowna --- )
+n: polacz myip 0 = { ." lacze z wifi..." cr s" wifi 0" sh s" wifi j" sh } ;
+n: blad loc{ e } e berr ! ." blad pobierania " e . cr e -1 = { polacz } ;
+n: adres url bp ! s" https://opendata.adsb.fi/api/v2/lat/" st$ szer @ 4 nr s" /lon/" st$
+ dlug @ 4 nr s" /dist/" st$ zas @ 1000 * 1852 / 1+ 0 nr 0 ch ;
+: pobierz adres url wget len ! adr ! ;
+n: cykl pobierz len @ 0 < len @ -1 <> and { 1000 ms pobierz } len @ 0 < { len @ blad |
+ 0 berr ! skan zegar pozycje policz sortuj szuksel slady staty kons }
+ t tpog @ - 600000 > myip 0 <> and { pogoda } ;
+: przerwa noc? { 60000 exit } ile @ 0 = { 20000 exit } 10000 ;
+n: zmz zi @ + 0 max 3 min zi ! zasg 0 tk ! ;
+n: bez -1 sel ! 0 selh ! ;
+n: wyb loc{ d } pn @ 0 = { exit } sel @ 0 < { 0 | sel @ d + pn @ + pn @ mod } sel !
+ sel @ po ak hx ak selh ! 0 pm ! ;
+n: klaw dup 113 = over 27 = or { drop 1 kon ! exit } t 120000 + budz !
+ dup 43 = over 61 = or { drop -1 zmz exit } dup 45 = { drop 1 zmz exit }
+ dup 115 = over 129 = or { drop 1 wyb exit } dup 119 = over 128 = or { drop -1 wyb exit }
+ dup 105 = { drop bez pm @ 1 xor pm ! exit } dup 112 = { drop ekr @ 1 xor ekr ! exit }
+ 32 = { bez 0 pm ! 0 ekr ! } ;
+: obrot kat @ 12 + 360 mod kat ! ;
+: czekaj t przerwa + tk !
+ begin klatka dioda obrot 30 ms key? dup { klaw | drop } kon @ 0 = t tk @ < and while repeat ;
+: radar lcfg lmapa polacz myip 0 = { ." brak sieci: sprawdz wifi.cfg" cr exit }
+ ." q wyjscie, +/- zasieg, w/s wybor, spacja lista, i statystyki, p pogoda" cr
+ gfx 0 nn ! 0 ile ! 0 tnow ! 0 berr ! 0 kat ! 0 kon ! 0 budz ! 0 pm ! bez 0 pn ! 0 alarm ! 0 chg !
+ 0 ekr ! 0 pmam ! 0 pbl ! t 600001 - tpog !
+ NS [ 0 i sth pk ] 310 [ 0 i st pk ] st s" radar.sta" fread drop t tsav ! t tpob ! klatka
+ begin cykl czekaj kon @ until chg @ { zapisz } 0 led! txt sys @ { s" menu" chain } ;
+radar

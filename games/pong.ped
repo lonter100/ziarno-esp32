@@ -1,0 +1,44 @@
+( PONG: w/s lub strzalki, x = AI gra za ciebie, q koniec; do 9 )
+var bx var by var vx var vy var ly var ry var sl var sr var go var ai
+const PH 14
+: tx loc{ s c r } begin s c@ dup while c r rot chr c 1+ to c s 1+ to s repeat drop ;
+: pad loc{ x y k } x y 3 PH k box ;
+: ball loc{ k } bx @ 4 >> by @ 4 >> 2 2 k box ;
+: wyn sl @ 48 + 6 0 rot chr sr @ 48 + 9 0 rot chr ;
+: serve 1024 bx ! 576 by ! 2 rnd { 24 | -24 } vx !
+ 3 rnd 1- 8 * vy ! ;
+: szyb vx @ abs 17 * 16 / 60 min ;
+: hitl loc{ o } szyb vx ! o 7 - 4 * vy ! 80 bx ! ;
+: hitr loc{ o } szyb negate vx ! o 7 - 4 * vy ! 1936 bx ! ;
+: chkl bx @ 4 >> dup 5 > swap 1 < or vx @ 0 > or { exit }
+ by @ 4 >> ly @ - 1+ dup 0 < over PH > or { drop | hitl } ;
+: chkr bx @ 4 >> dup 121 < swap 125 > or vx @ 0 < or { exit }
+ by @ 4 >> ry @ - 1+ dup 0 < over PH > or { drop | hitr } ;
+: out bx @ 0 < { 1 sr +! serve } bx @ 2016 > { 1 sl +! serve } ;
+: mvb 0 ball vx @ bx +! vy @ by +!
+ by @ 144 < { 144 by ! vy @ negate vy ! }
+ by @ 976 > { 976 by ! vy @ negate vy ! } ;
+( AI: do pilki gdy leci do mnie, inaczej do srodka; max 2 px na klatke )
+: aim loc{ y d } d { by @ 4 >> 6 - | 29 } y -
+ dup 2 > { drop 2 } dup -2 < { drop -2 } ;
+: mvl loc{ d } d 0 = { exit } 2 ly @ 0 pad
+ ly @ d + 9 max 63 PH - min ly ! 2 ly @ 1 pad ;
+: mvr loc{ d } d 0 = { exit } 123 ry @ 0 pad
+ ry @ d + 9 max 63 PH - min ry ! 123 ry @ 1 pad ;
+: klaw key? dup 0 = { drop exit }
+ dup 119 = over 128 = or { -4 mvl }
+ dup 115 = over 129 = or { 4 mvl }
+ dup 120 = { ai @ not ai ! }
+ 113 = { 0 go ! } ;
+: krok klaw ai @ { ly @ vx @ 0 < aim mvl }
+ ry @ vx @ 0 > aim mvr mvb chkl chkr out 1 ball wyn ;
+: graj gfx clr 0 sl ! 0 sr ! 1 go ! 25 ly ! 25 ry !
+ 0 8 127 8 line serve 2 ly @ 1 pad 123 ry @ 1 pad
+ begin krok 16 ms sl @ 9 < sr @ 9 < and go @ and not until ;
+: main 0 ai ! begin graj go @ not { 1 | sl @ 9 =
+ { s" WYGRALES!" 4 | s" AI WYGRALO" 3 } 3 tx
+ s" r:znowu q:wyjdz" 0 7 tx
+ begin key dup 114 = over 113 = or not while drop repeat
+ 113 = } until txt ." pong " sl @ . ." : " sr @ . cr
+ sys @ { s" menu" chain } ;
+main

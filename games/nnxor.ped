@@ -1,0 +1,13 @@
+( NNXOR: siec 2-4-1 uczy sie XOR na oczach )
+uses nnlib
+var cel
+2 nn 4 TANH dense 1 SIGM dense
+1 1 tensor cel !
+: wzor loc{ k } k 1 and 65536 * wej 0 t! k 2/ 1 and 65536 * wej 1 t!
+ k 1 and k 2/ 1 and xor 65536 * cel @ 0 t! ;
+: epoka 0 loc{ s } 4 [ i wzor naprzod cel @ strata s + to s cel @ 0.5 ucz ] s 4 / ;
+: test 4 [ i wzor naprzod i 1 and . i 2/ 1 and . ." -> " wyj 0 t@ f. cr ] ;
+: main nnopis 0 loc{ e } t
+ 1001 [ epoka to e i 200 mod 0 = { ." epoka " i . ." blad " e f. cr } ]
+ ." czas " t swap - . ." ms" cr test ;
+main

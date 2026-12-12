@@ -1,0 +1,53 @@
+( NN - biblioteka sieci neuronowych. Warstwy gesto polaczone, uczenie wsteczne.
+ przyklad: 2 nn 4 TANH dense 1 SIGM dense  potem: wej wypelnij, naprzod, wyj, cel 0.5 ucz
+ aktywacje: LIN RELU SIGM TANH SOFT; liczby 16.16 np. 0.25 )
+const LIN 0
+const RELU 1
+const SIGM 2
+const TANH 3
+const SOFT 4
+const NNB $3FFB8810
+arr lw 8 arr lb 8 arr lo 8 arr ld 8 arr la 8
+var nl var nin var prev
+: ge swap 4 * + @ ;
+: gs swap 4 * + ! ;
+( nowa siec: n wejsc; usuwa wszystkie tensory )
+: nn nnreset 0 nl ! 1 swap tensor dup nin ! prev ! ;
+( warstwa: n neuronow, aktywacja; wagi losowe +-1/sqrt wejsc )
+: dense 0 loc{ n a p } nl @ 8 < not { ." NN: max 8 warstw" cr exit }
+ prev @ tlen to p
+ n p tensor dup 65536 p sqrt / trand nl @ lw gs
+ 1 n tensor nl @ lb gs
+ 1 n tensor dup nl @ lo gs prev !
+ 1 n tensor nl @ ld gs
+ a nl @ la gs 1 nl +! ;
+: wej nin @ ;
+: wyj nl @ 1- lo ge ;
+: act loc{ t a } a RELU = { t relu } a SIGM = { t sigmoid }
+ a TANH = { t tanh } a SOFT = { t softmax } ;
+: dact loc{ y d a } a RELU = { y d drelu } a SIGM = { y d dsigm }
+ a TANH = { y d dtanh } ;
+( wej -> wyj )
+: naprzod 0 loc{ x } nin @ to x
+ nl @ [ i lw ge x i lo ge mxv i lb ge i lo ge dup t+
+ i lo ge i la ge act i lo ge to x ] ;
+( uczenie jednym przykladem: cel, krok. Blad wyjscia = wyj - cel:
+ dla SIGM i SOFT to entropia krzyzowa, dla LIN blad kwadratowy )
+: ucz 0 0 loc{ c r k x } nl @ 1- to k
+ k lo ge c k ld ge t-
+ k la ge RELU = k la ge TANH = or { k lo ge k ld ge k la ge dact }
+ begin k 0 < not while
+ k 0 = { nin @ | k 1- lo ge } to x
+ k 0 > { k lw ge k ld ge k 1- ld ge mtxv k 1- lo ge k 1- ld ge k 1- la ge dact }
+ k ld ge x r negate k lw ge outer+
+ k ld ge r negate k lb ge taxpy
+ k 1- to k repeat ;
+: strata wyj mse ;
+: klasa wyj argmax ;
+( zapis i odczyt wag: ta sama budowa sieci przed nnwczyt )
+: nnrozm $3FFB8800 @ NNB - ;
+: nnzapis loc{ s } NNB nnrozm s fwrite ;
+: nnwczyt loc{ s } s fsize nnrozm = { NNB s fread drop 1 | 0 } ;
+: nnopis nl @ [ i lw ge tdim . ." x " . i la ge
+ dup LIN = { ." lin" } dup RELU = { ." relu" } dup SIGM = { ." sigm" }
+ dup TANH = { ." tanh" } SOFT = { ." soft" } cr ] ." pamiec " nnrozm . cr ;

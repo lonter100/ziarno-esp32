@@ -1,0 +1,56 @@
+( wazlib: plansza 32x16, komorka c = y*32+x )
+arr g 128
+arr bd 512
+arr vs 128
+arr qu 512
+var hd var ln var dir var fd var go
+var ai var qq var nh var ea var bs var bd2
+var qh var qt
+: nb loc{ c d } c 31 and c 5 >>
+ d 0 = { swap 1+ 31 and swap }
+ d 1 = { 1+ 15 and }
+ d 2 = { swap 1- 31 and swap }
+ d 3 = { 1- 15 and }
+ 5 << or ;
+: cel loc{ c k } c 31 and 4 * c 5 >> 4 * 4 4 k box ;
+: dot loc{ c } c 31 and 4 * 1+ c 5 >> 4 * 1+ 2 2 1 box ;
+: hc hd @ 4 * bd + @ ;
+: tail hd @ ln @ - 1+ 511 and 4 * bd + @ ;
+: food begin 512 rnd dup g + c@ while drop repeat
+ dup fd ! dot ;
+: dist loc{ c } c 31 and fd @ 31 and - abs
+ dup 32 swap - min
+ c 5 >> fd @ 5 >> - abs dup 16 swap - min + ;
+( ile wolnych komorek osiagalnych z c, do ln+2 )
+: flood loc{ c } 128 [ 0 i 4 * vs + ! ]
+ c qu ! 1 c vs + c! 0 qh ! 1 qt !
+ begin qh @ qt @ < qt @ ln @ 2 + < and while
+  qh @ 4 * qu + @ 1 qh +!
+  4 [ dup i nb dup g + c@ over vs + c@ or
+   { drop | 1 over vs + c! qt @ 4 * qu + ! 1 qt +! } ]
+  drop repeat qt @ ;
+: score loc{ c } c dist c flood ln @ < { 1000 + } ;
+: think 99999 bs ! dir @ bd2 !
+ 4 [ hc i nb dup g + c@ not
+  { dup score dup bs @ < { bs ! i bd2 ! | drop } }
+  drop ] bd2 @ dir ! ;
+: setd dup 2 + 3 and dir @ = { drop | dir ! } ;
+: klaw key? dup 100 = over 130 = or { 0 setd }
+ dup 115 = over 129 = or { 1 setd }
+ dup 97 = over 131 = or { 2 setd }
+ dup 119 = over 128 = or { 3 setd }
+ dup 120 = { ai @ not ai ! }
+ 113 = { 0 go ! 1 qq ! } ;
+: step hc dir @ nb nh ! nh @ fd @ = ea !
+ ea @ not { tail dup 0 cel 0 swap g + c! }
+ nh @ g + c@ { 0 go ! exit }
+ hd @ 1+ 511 and hd ! nh @ hd @ 4 * bd + !
+ 1 nh @ g + c! nh @ 1 cel
+ ea @ { 1 ln +! food } ;
+: start gfx clr 128 [ 0 i 4 * g + ! ]
+ 4 [ 264 i + i 4 * bd + ! 1 264 i + g + c!
+ 264 i + 1 cel ] 3 hd ! 4 ln ! 0 dir ! 1 go !
+ 0 qq ! food ;
+: graj start begin klaw ai @ { think } step
+ ai @ { 25 | 90 } ms go @ not until
+ 1000 ms txt ." dlugosc " ln @ . cr ;

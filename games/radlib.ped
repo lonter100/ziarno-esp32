@@ -1,0 +1,162 @@
+( RADLIB: dane radaru - JSON, czas, ustawienia radar.cfg, mapa radar.map, polozenia, slady, statystyki. )
+( Wczytywana przez radar: uses radlib. )
+var adr var len var nn var tnow var ile var sek var mies var dzien var dzn
+var kx var ky var tpob var kat var berr var el var tk var ex var ey var bp
+var zas var zi var zm var lim var szer var dlug var pinb var cxm var cym
+var pn var sel var selh var pm var nm var nt var kon var budz var alarm var tsav var chg
+var ekr var tpog var pmam var pbl var ptem var pwil var podcz var pkod var pcis var pwia var pkier
+var jkod var jmax var jmin var psek
+buf cs 320
+buf ty 200
+buf url 420
+buf cfg 160
+buf mb 2200
+arr ds 40
+arr al 40
+arr kr 40
+arr uz 40
+arr tr 40
+arr gs 40
+arr vr 40
+arr hx 40
+arr x0 40
+arr y0 40
+arr vx 40
+arr vy 40
+arr po 40
+arr sth 40
+arr sn 40
+arr sw 40
+arr sa 40
+arr hx8 320
+arr hy8 320
+arr rzx 300
+arr rzy 300
+arr mtx 80
+arr mty 80
+arr st 310
+const MX 40
+const NS 40
+const CX 31
+const CY 32
+const R 31
+: z0 0 ;
+: m1 -1 ;
+: j1 1 ;
+( z0 m1 j1: liczby przed loc{ w n: - obejscie bledu kompilatora do v0.14 )
+: ak swap 4 * + @ ;
+: pk swap 4 * + ! ;
+( --- tekst do bufora --- )
+: ch bp @ c! 1 bp +! ;
+: st$ begin dup c@ dup while ch 1+ repeat drop drop ;
+n: dg dup 9 > { dup 10 / dg } 10 mod 48 + ch ;
+n: nr j1 loc{ n d m } d { d [ m 10 * to m ] } n m / dg
+ d { 46 ch d [ m 10 / to m n m / 10 mod 48 + ch ] } ;
+( --- JSON --- )
+: at adr @ + c@ ;
+: klucz 0 loc{ p s n } p at 34 <> { 0 exit } s slen to n
+ n [ p 1+ i + at s i + c@ <> { 0 exit } ] p n + 1+ at 34 = p n + 2 + at 58 = and ;
+: kopiuj 0 loc{ p d m k } begin p at 34 <> while p 1+ to p repeat p 1+ to p
+ begin p at dup 34 <> k m < and while d k + c! k 1+ to k p 1+ to p repeat drop
+ begin k 0 > d k + 1- c@ 32 = and while k 1- to k repeat 0 d k + c! ;
+: cyfra? dup 47 > swap 58 < and ;
+: liczba 0 -1 1 loc{ p d v f g } begin p at 32 = while p 1+ to p repeat
+ p at 45 = { -1 to g p 1+ to p }
+ begin p at dup 46 = swap cyfra? or while p at 46 = { 0 to f | f 0 < { v 10 * p at 48 - + to v |
+ f d < { v 10 * p at 48 - + to v f 1+ to f } } } p 1+ to p repeat
+ f 0 < { 0 to f } begin f d < while v 10 * to v f 1+ to f repeat v g * ;
+: hexw 0 loc{ p v } begin p at 34 <> while p at dup cyfra? { 48 - v 16 * + to v |
+ dup 96 > over 103 < and { 87 - v 16 * + to v | drop } } p 1+ to p repeat v ;
+: rec nn @ 1- ;
+: r! rec swap pk ;
+: nowy loc{ p } nn @ MX < not { exit } 1 nn +! p rec 8 * cs + 7 kopiuj p 1+ hexw hx r!
+ -1 al r! 999999 ds r! 0 rec 5 * ty + c! 0 kr r! 0 tr r! 0 gs r! 0 vr r! ;
+: pole loc{ p } p s" hex" klucz { p 6 + nowy exit }
+ p s" now" klucz { p 6 + 0 liczba tnow ! exit } nn @ 0 = { exit }
+ p s" flight" klucz { p 9 + rec 8 * cs + 7 kopiuj exit }
+ p s" t" klucz { p 4 + rec 5 * ty + 4 kopiuj exit }
+ p s" alt_baro" klucz { p 11 + dup at 34 = { drop -1 | 0 liczba } al r! exit }
+ p s" gs" klucz { p 5 + 0 liczba gs r! exit }
+ p s" track" klucz { p 8 + 0 liczba tr r! exit }
+ p s" baro_rate" klucz { p 12 + 0 liczba vr r! exit }
+ p s" dst" klucz { p 6 + 3 liczba ds r! exit }
+ p s" dir" klucz { p 6 + 0 liczba kr r! } ;
+: skan 0 nn ! len @ 1 < { exit } len @ [ i at 34 = { i pole } ] ;
+( --- czas polski z pola now - UTC; letni wg UE, w dniu zmiany od polnocy --- )
+n: data z0 z0 z0 loc{ z e d y } z 719468 + to z z 146097 / to e z e 146097 * - to d
+ d d 1460 / - d 36524 / + d 146096 / - 365 / to y
+ d 365 y * y 4 / + y 100 / - - to d d 5 * 2 + 153 / to e
+ d 153 e * 2 + 5 / - 1+ dzien ! e 10 < { e 3 + | e 9 - } mies ! ;
+n: lato z0 loc{ z w } z data z 4 + 7 mod to w mies @ 3 > mies @ 10 < and { 1 exit }
+ mies @ 3 = { dzien @ w - 24 > exit } mies @ 10 = { dzien @ w - 25 < exit } 0 ;
+n: zegar z0 loc{ o } tnow @ 86400 / lato { 7200 | 3600 } to o
+ tnow @ 86400 mod o + 86400 mod sek ! tnow @ o + 86400 / dzn ! ;
+: godz sek @ el @ 1000 / + 86400 mod ;
+( --- ustawienia: radar.cfg, pierwsza liczba w kazdej linii --- )
+n: zkm dup 0 = { drop 10 exit } dup 1 = { drop 25 exit } 2 = { 50 exit } 100 ;
+n: zasg zi @ zkm zas ! zas @ 1000 * zm ! zas @ 1000000 * 1852 / lim ! ;
+: nast begin dup at dup 10 <> swap 0 <> and while 1+ repeat dup at 10 = { 1+ } ;
+: zcfg cfg bp ! szer @ 4 nr s"  szerokosc" st$ 10 ch dlug @ 4 nr s"  dlugosc" st$ 10 ch
+ zas @ 0 nr s"  zasieg km: 10 25 50 100" st$ 10 ch
+ pinb @ 0 nr s"  pin brzeczyka, 0 = brak" st$ 10 ch cfg bp @ cfg - s" radar.cfg" fwrite ;
+: lcfg 0 loc{ n } 522297 szer ! 210122 dlug ! 50 zas ! 0 pinb !
+ cfg s" radar.cfg" fread to n n 1 < { zcfg | 0 cfg n + c! cfg adr !
+ 0 4 liczba 0 nast dup 4 liczba swap nast dup 0 liczba swap nast 0 liczba
+ pinb ! zas ! dlug ! szer ! szer @ 0 = dlug @ 0 = or { 522297 szer ! 210122 dlug ! } }
+ zas @ 1 < { 50 zas ! }
+ zas @ 11 < { 0 | zas @ 26 < { 1 | zas @ 51 < { 2 | 3 } } } zi ! zasg
+ dlug @ 210100 - 6819 * 1000 / cxm ! szer @ 522300 - 11132 * 1000 / cym ! ;
+( --- mapa: radar.map, punkty po 6 znakow hex = metry/100 od 52.23 21.01 --- )
+: hc c@ dup 64 > { 55 - | 48 - } ;
+: h3 dup hc 256 * over 1+ hc 16 * + swap 2 + hc + 2048 - 100 * ;
+n: mpunkt loc{ p w } w { nt @ 80 < { mb p + h3 cxm @ - nt @ mtx pk
+ mb p + 3 + h3 cym @ - nt @ mty pk 1 nt +! } exit }
+ nm @ 300 < { mb p + h3 cxm @ - nm @ rzx pk mb p + 3 + h3 cym @ - nm @ rzy pk 1 nm +! } ;
+: lmapa 0 0 0 loc{ n p w } 0 nm ! 0 nt ! mb s" radar.map" fread to n
+ begin p n < while mb p + c@ dup 84 = { drop 1 to w p 1+ to p |
+ 48 < { p 1+ to p | p w mpunkt p 6 + to p } } repeat ;
+( --- polozenie: metry od srodka, x na wschod, y na polnoc --- )
+: km 1852 * 1000000 / ;
+: blisko ds ak lim @ < ;
+: rs sin 6 >> * 10 >> ;
+: rc cos 6 >> * 10 >> ;
+n: poz1 z0 z0 loc{ k d v } k ds ak 999999 = { exit } k ds ak 1852 * 1000 / to d
+ d k kr ak rs k x0 pk d k kr ak rc k y0 pk k gs ak 1852 * 3600 / to v
+ v k tr ak rs k vx pk v k tr ak rc k vy pk ;
+n: pozycje t tpob ! nn @ 0 = { exit } nn @ [ i poz1 ] ;
+: zeruj MX [ 0 i uz pk ] ;
+n: policz 0 ile ! nn @ 0 = { exit } nn @ [ i blisko { 1 ile +! } ] ;
+: najbl -1 999999 0 loc{ b m d } nn @ 0 = { -1 exit } nn @ [ i uz ak 0 = i blisko and
+ { i ds ak to d d m < { d to m i to b } } ] b dup 0 < not { 1 over uz pk } ;
+n: sortuj 0 pn ! zeruj MX [ najbl dup 0 < { drop exit } pn @ po pk 1 pn +! ] ;
+n: szuksel selh @ 0 = { exit } -1 sel ! pn @ 0 = not { pn @ [ i po ak hx ak selh @ = { i sel ! } ] }
+ sel @ 0 < { 0 selh ! } ;
+( zbliza sie: predkosc w strone srodka; nad: sekundy do przelotu w promieniu 5 km albo -1 )
+: zbl? loc{ k } k x0 ak k vx ak * k y0 ak k vy ak * + 0 < ;
+: nad 0 0 0 loc{ k v d c } k vx ak dup * k vy ak dup * + to v v 100 < { -1 exit }
+ k x0 ak k vx ak * k y0 ak k vy ak * + to d d 0 < not { -1 exit } d negate v / to c
+ k x0 ak k vx ak c * + 100 / dup * k y0 ak k vy ak c * + 100 / dup * + 2500 > { -1 exit }
+ c el @ 1000 / - 0 max ;
+( --- sygnal, dioda --- )
+: noc? godz 3600 / dup 23 < not swap 6 < or t budz @ > and tnow @ 0 <> and ;
+: pisk pinb @ 0 = noc? or { exit } pinb @ 2000 tone 150 ms pinb @ 0 tone ;
+: led! 2 swap pin ;
+: dioda alarm @ { t 150 / 1 and | ile @ 0 > } noc? { drop 0 } led! ;
+( --- slady: 8 ostatnich polozen kazdego lotu, rozpoznawanie po hex --- )
+: znajdz loc{ h } NS [ i sth ak h = { i exit } ] -1 ;
+: wolny NS [ i sth ak 0 = { i exit } ] -1 ;
+n: slad1 z0 loc{ k s } k hx ak znajdz to s s 0 < { wolny to s s 0 < { exit }
+ k hx ak s sth pk 0 s sn pk 0 s sa pk } 1 s sw pk
+ k x0 ak s 8 * s sn ak 7 and + hx8 pk k y0 ak s 8 * s sn ak 7 and + hy8 pk 1 s sn ak + s sn pk
+ k ds ak 2700 < { 1 alarm ! s sa ak 0 = { 1 s sa pk pisk } } ;
+n: slady 0 alarm ! NS [ 0 i sw pk ] nn @ 0 = not { nn @ [ i blisko { i slad1 } ] }
+ NS [ i sw ak 0 = { 0 i sth pk } ] ;
+( --- statystyki dnia: st 0 dzien, 1 lotow, 2 najnizej ft, 3-4 znak, od 8 hexy --- )
+: cpy8 8 [ over i + c@ over i + c! ] drop drop ;
+: zapisz st st 4 + @ 8 + 4 * s" radar.sta" fwrite t tsav ! 0 chg ! ;
+n: znany loc{ h } st 4 + @ 0 = { 0 exit } st 4 + @ [ i 8 + st ak h = { 1 exit } ] 0 ;
+n: stat1 z0 loc{ k a } k hx ak znany not st 4 + @ 300 < and { k hx ak st 4 + @ 8 + st pk
+ 1 st 4 + +! 1 chg ! } k al ak to a a 0 > a st 8 + @ < st 8 + @ 0 = or and
+ { a st 8 + ! k 8 * cs + st 12 + cpy8 1 chg ! } ;
+n: staty st @ dzn @ <> { dzn @ st ! 0 st 4 + ! 0 st 8 + ! 1 chg ! }
+ nn @ 0 = not { nn @ [ i blisko { i stat1 } ] } chg @ t tsav @ - 300000 > and { zapisz } ;

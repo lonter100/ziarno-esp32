@@ -1,0 +1,3 @@
+( autostart: powitanie i menu; bez menu: rm start albo vi start )
+."Witaj w ZIARNIE! help = polecenia" cr
+s" menu" chain

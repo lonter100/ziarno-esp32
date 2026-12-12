@@ -1,0 +1,5 @@
+( MIASTKO: zbuduj miasto. strzalki/wasd kursor, 1 droga 2 domy 3 sklepy
+ 4 fabryki 5 elektrownia 6 park 7 straz 8 buldozer, spacja buduj,
+ +/- podatek, p tempo, x AI wl/wyl, z zapis, o odczyt, n nowe, q wyjscie )
+uses miastlib
+0 ai ! main

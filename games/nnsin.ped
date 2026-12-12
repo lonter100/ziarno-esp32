@@ -1,0 +1,18 @@
+( NNSIN: siec 1-16-16-1 uczy sie sinusa na zywo; kropki = cel, linia = siec; q koniec )
+uses nnlib
+var cel var go var ep
+1 nn 16 TANH dense 16 TANH dense 1 LIN dense
+1 1 tensor cel !
+: pn loc{ n c r } 4 [ c 3 + i - r n 10 mod 48 + chr n 10 / to n ] ;
+( kolumna 0..127 -> wejscie -1..1, kat -180..180 )
+: wx loc{ k } k 65536 * 64 / 65536 - wej 0 t! ;
+: py 24 * 16 >> 32 swap - ;
+: krok 32 [ 128 rnd dup wx 360 * 128 / 180 - sin cel @ 0 t! naprzod cel @ 0.02 ucz ] ;
+: rys 0 0 loc{ y v } hold clr
+ 32 [ i 4 * 360 * 128 / 180 - sin py i 4 * swap 1 plot ]
+ 128 [ i wx naprzod wyj 0 t@ py to v i 0 > { i 1- y i v line } v to y ]
+ ep @ 12 0 pn show ;
+: main gfx 1 go ! 0 ep !
+ begin krok 1 ep +! rys key? 113 = { 0 go ! } go @ not until
+ txt ." epoki " ep @ . cr sys @ { s" menu" chain } ;
+main

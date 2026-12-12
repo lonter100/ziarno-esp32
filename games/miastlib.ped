@@ -1,0 +1,195 @@
+( MIASTKO - biblioteka gry; uruchamiaj: miastko - grasz, miastai - gra AI )
+const W 48
+const H 28
+const VW 32
+const VH 14
+buf m 1376
+buf pw 1344
+arr qu 1344
+arr pt 40
+arr ct 10
+arr nm 12
+arr nt 10
+arr nl 10
+var cx var cy var vx var vy var tool var cash var tax var spd var ai var at
+var pop var jobs var mon var yr var lt var mt var sn var go var dr var dc var di
+var qh var qt var cap
+( typy: 0 pusto 1 droga 2 domy 3 sklepy 4 fabryki 5 elektrownia 6 park 7 woda
+ 8 las 9 straz; poziom w bitach 4-5; droga z poziomem 1 = most )
+: p! 4 * pt + ! ;
+$9009 8 p! $7720 9 p! $6FF6 10 p! $FFFF 11 p!
+$0990 12 p! $00F0 13 p! $0FF0 14 p! $0FFF 15 p!
+$6006 16 p! $7700 17 p! $FF44 18 p! $FF55 19 p!
+$F99F 20 p! $F99F 21 p! $F99F 22 p! $F99F 23 p!
+$9609 24 p! $9609 25 p! $9609 26 p! $9609 27 p!
+$05A0 28 p! $05A0 29 p! $05A0 30 p! $05A0 31 p!
+$0272 32 p! $0272 33 p! $0272 34 p! $0272 35 p!
+$9FF9 36 p! $9FF9 37 p! $9FF9 38 p! $9FF9 39 p!
+1 ct ! 10 ct 4 + ! 20 ct 8 + ! 40 ct 12 + ! 40 ct 16 + !
+400 ct 20 + ! 30 ct 24 + ! 200 ct 36 + !
+s" pusto" nm ! s" droga" nm 4 + ! s" domy" nm 8 + !
+s" sklepy" nm 12 + ! s" fabryki" nm 16 + ! s" elektrownia" nm 20 + !
+s" park" nm 24 + ! s" woda" nm 28 + ! s" las" nm 32 + !
+s" straz pozarna" nm 36 + ! s" buldozer" nm 40 + ! s" most" nm 44 + !
+
+( tekst w dolnym wierszu )
+: tx loc{ s c r } begin s c@ dup while c r rot chr c 1+ to c s 1+ to s repeat drop ;
+: clrw 0 56 128 8 0 box ;
+: pnum loc{ n w c } w [ c w + 1- i - 7
+ n 0 = i 0 > and { 32 | n 10 mod 48 + } chr n 10 / to n ] ;
+: msg t 2000 + mt ! ;
+: say clrw 0 7 tx msg ;
+: sg 0 > { 43 | 45 } ;
+: nt@ 4 * nt + @ ;
+: nl@ 4 * nl + @ ;
+
+( mapa )
+: adr W * + m + ;
+: in? loc{ x y } x 0 < x W < not or y 0 < or y H < not or not ;
+: tyx loc{ x y } x y in? { x y adr c@ 15 and | 0 } ;
+: rmask loc{ x y } $0660
+ x y 1- tyx 1 = { $0006 or } x y 1+ tyx 1 = { $6000 or }
+ x 1- y tyx 1 = { $0110 or } x 1+ y tyx 1 = { $0880 or } ;
+: pat loc{ x y } x y adr c@ dup 15 and dup 1 =
+ { drop 4 >> 1 and x y rmask swap { $9009 or } exit }
+ 4 * swap 4 >> 3 and + 4 * pt + @ ;
+: tile 0 0 0 loc{ x y sx sy k } x y in? not { exit }
+ x vx @ - 4 * to sx y vy @ - 4 * to sy
+ sx 0 < sx 127 > or sy 0 < or sy 55 > or { exit }
+ sx sy 4 4 0 box x y pat to k
+ 16 [ k i >> 1 and { sx i 3 and + sy i 2 >> + 1 plot } ] ;
+: cur cx @ vx @ - 4 * cy @ vy @ - 4 * 4 4 2 box ;
+: view hold VH [ VW [ i vx @ + j vy @ + tile ] ] cur show ;
+: nb3 loc{ x y } 3 [ 3 [ x i + 1- y j + 1- tile ] ] cur ;
+
+( kursor: przy brzegu widoku widok centruje sie na kursorze )
+: info cx @ cy @ adr c@ loc{ c } clrw c 17 = { 11 | c 15 and } 4 * nm + @ 0 7 tx
+ c 15 and dup 2 < swap 4 > or { msg exit }
+ c 4 >> 3 and 1 14 pnum
+ cx @ cy @ W * + pw + c@ { 15 7 42 chr } msg ;
+: goto loc{ x y } cx @ cy @ tile x cx ! y cy !
+ x vx @ - 2 < vx @ 0 > and x vx @ - VW 3 - > vx @ W VW - < and or
+ y vy @ - 1 < vy @ 0 > and or y vy @ - VH 2 - > vy @ H VH - < and or
+ { x VW 2 / - 0 max W VW - min vx ! y VH 2 / - 0 max H VH - min vy ! view | cur } info ;
+: mv loc{ dx dy } cx @ dx + 0 max W 1- min cy @ dy + 0 max H 1- min goto ;
+: tshow clrw tool @ dup 0 = { drop 10 } 4 * nm + @ 0 7 tx
+ 12 7 36 chr tool @ 4 * ct + @ 3 13 pnum msg ;
+
+( budowanie: droga na wodzie = most $50, buldozer na moscie = woda )
+: bld 0 0 0 0 loc{ a k c v } cx @ cy @ adr to a a c@ to v v 15 and to k
+ tool @ 4 * ct + @ to c tool @ to v
+ tool @ 0 = { k 0 = k 7 = or { exit } a c@ 17 = { 7 | 0 } to v
+ | k 7 = { tool @ 1 = { 17 to v 50 to c | s" woda!" say exit } }
+   k 0 = k 8 = or k 7 = or not { s" zajete" say exit } }
+ cash @ c < { s" brak $" say exit }
+ c negate cash +! v a c! cx @ cy @ nb3 info ;
+
+( symulacja: prad ze wszystkich elektrowni naraz, 150 pol na kazda, przez drogi i zabudowe )
+: cond c@ 15 and dup 0 > over 7 < and swap 9 = or ;
+: pwpush loc{ k } k pw + c@ not k m + cond and cap @ 0 > and
+ { 1 k pw + c! k qt @ 4 * qu + ! 1 qt +! -1 cap +! } ;
+: power W H * [ 0 i pw + c! ] 0 qh ! 0 qt ! 9999 cap !
+ W H * [ i m + c@ 15 and 5 = { i pwpush } ] qt @ 149 * cap !
+ begin qh @ qt @ < while qh @ 4 * qu + @ 1 qh +!
+  dup W mod 0 > { dup 1- pwpush } dup W mod W 1- < { dup 1+ pwpush }
+  dup W 1- > { dup W - pwpush } dup W H * W - < { dup W + pwpush } drop
+ repeat ;
+: road? loc{ x y } x 1- y tyx 1 = x 1+ y tyx 1 = or
+ x y 1- tyx 1 = or x y 1+ tyx 1 = or ;
+: near? 0 loc{ x y t r f } r 2 * 1+ [ r 2 * 1+ [
+ x i + r - y j + r - tyx t = f or to f ] ] f ;
+: dem dup 2 = { drop dr @ exit } 3 = { dc @ | di @ } ;
+( wzrost: fabryki obok domow hamuja, park obok przyspiesza )
+: grow 0 0 0 0 0 0 loc{ x y a c t l d k }
+ x y adr to a a c@ to c c 15 and to t c 4 >> 3 and to l
+ t 2 < t 4 > or { exit }
+ x y road? a m - pw + c@ and to k
+ t dem to d
+ k d 0 > and l 3 < and
+ { t 2 = { x y 4 2 near? { 4 | x y 6 2 near? { 45 | 25 } } | 25 } 100 rnd > { l 1+ to l } |
+   k not d -20 < or l 0 > and { 100 rnd 15 < { l 1- to l } } }
+ t l 4 << or a c! ;
+: count 10 [ 0 i 4 * nt + ! 0 i 4 * nl + ! ]
+ W H * [ i m + c@ dup 15 and 4 * dup nt + 1 swap +! nl + swap 4 >> 3 and swap +! ] ;
+( popyt: domy chca pracy - 1 miejsce na 2 osoby, sklepy klientow, fabryki ludzi; podatek > 7% go zmniejsza )
+: econ 0 loc{ k } 2 nl@ 15 * pop ! 3 nl@ 4 nl@ + 10 * jobs ! tax @ 7 - 4 * to k
+ jobs @ 2 * pop @ - 60 + k - dr ! pop @ 3 / 3 nl@ 12 * - 8 + k - dc !
+ pop @ 2 / 4 nl@ 12 * - 30 + k - di ! ;
+: pay pop @ jobs @ + tax @ * 70 / 1 nt@ 4 / - 5 nt@ 8 * - 6 nt@ 2 / - 9 nt@ 5 * - cash +! ;
+: fire 0 0 0 loc{ k x y } 50 rnd { exit } W H * rnd to k k W mod to x k W / to y
+ k m + c@ dup 15 and dup 1 > swap 6 < and swap 48 and 0 > and not { exit }
+ x y 9 6 near? { s" pozar ugaszony" say exit }
+ k m + c@ 15 and k m + c! s" pozar!" say ;
+: atax cash @ 300 < { 10 | cash @ 3000 > { cash @ 10000 > { 3 | 5 } | 7 } } tax ! ;
+: month power count econ pay W H * [ i W mod i W / grow ] fire ai @ { atax }
+ mon @ 1+ dup 12 = { drop 0 1 yr +! } mon ! view ;
+
+( AI: siatka ulic co 3 wiersze i co 6 kolumn, co trzeci blok przemyslowy,
+ parki w srodku blokow; buduje jak najblizej centrum wg potrzeb miasta )
+: plan 0 0 loc{ x y u v } x 36 + to u y 30 + to v
+ v 3 mod 0 = u 6 mod 0 = or { 1 exit }
+ u 6 / 3 mod 2 = { 4 exit }
+ u 6 mod 3 = v 6 mod 1 = and { 6 exit } 0 ;
+: fit 0 0 loc{ x y g c p } x y tyx to c x y plan to p
+ g 1 = { p 1 = c 0 = c 8 = or c 7 = or and 1 nt@ 0 = x y road? or and exit }
+ c 0 = c 8 = or not { 0 exit } x y road? not { 0 exit }
+ g 4 = g 5 = or { p 4 = exit } g 6 = { p 6 = exit } p 0 = ;
+: find -1 9999 loc{ g k d } W H * [ i W mod i W / g fit
+ { i W mod 24 - abs i W / 14 - abs 2 * + dup d < { to d i to k | drop } } ] k ;
+: zok loc{ t } t nt@ t nl@ 4 + < t dem 0 > and ;
+: goal 0 -999 loc{ g d } 0 6 [ i 1+ nt@ + ] 9 nt@ +
+ 5 nt@ 140 * > 5 nt@ 0 = or { 5 exit }
+ pop @ 600 / 9 nt@ > { 9 exit }
+ cash @ 2500 > 10 rnd 0 = and { 6 exit }
+ 3 [ i 2 + zok { i 2 + dem d > { i 2 + dem to d i 2 + to g } } ] g { g | -1 } ;
+: act 0 0 loc{ g k } goal to g g 0 < { exit } cash @ g 4 * ct + @ 100 + < { exit }
+ g find to k k 0 < { 1 find to k 1 to g k 0 < { exit } }
+ k W mod k W / goto g tool ! bld count 0 mt ! ;
+
+( nowa mapa: rzeka, jeziora, lasy )
+: blob loc{ x y r k } r 2 * 1+ [ r 2 * 1+ [ x i + r - y j + r - over over in?
+ { i r - dup * j r - dup * + r r * 1+ < { adr k swap c! | drop drop } | drop drop } ] ] ;
+: river W 2 / 8 - 16 rnd + loc{ x } H [ 7 x i adr c! 7 x 1+ i adr c!
+ x 3 rnd 1- + 2 max W 4 - min to x ] ;
+: gen W H * [ 0 i m + c! ] river
+ 3 [ W rnd H rnd 3 rnd 2 + 7 blob ] 14 [ W rnd H rnd 3 rnd 1+ 8 blob ] ;
+: nowe us seed gen 4000 cash ! 0 mon ! 2000 yr ! 7 tax ! W 2 / cx ! H 2 / cy !
+ cx @ VW 2 / - vx ! cy @ VH 2 / - vy ! 1 tool ! 0 mt ! ai @ { 2 | 1 } spd !
+ power count econ view ai @ { s" AI buduje" | s" 1-8 x:AI p:tempo" } say ;
+
+( zapis i odczyt miasta )
+: hdr W H * m + ;
+: zapis cash @ hdr ! mon @ hdr 4 + ! yr @ hdr 8 + ! 12346 hdr 12 + ! tax @ hdr 16 + !
+ m 1376 s" miasto" fwrite s" zapisano" say ;
+: odczyt m s" miasto" fread 1376 = hdr 12 + @ 12346 = and
+ { hdr @ cash ! hdr 4 + @ mon ! hdr 8 + @ yr ! hdr 16 + @ tax !
+  power count econ view s" wczytano" say | s" brak zapisu" say } ;
+
+( pasek stanu na zmiane: $ i ludzie / data i popyt R C I / podatek, tempo, AI )
+: stat t sn @ < { exit } t 250 + sn ! t mt @ < { exit } clrw
+ t 3000 / 3 mod
+ dup 0 = { cash @ 0 < { 0 7 45 chr | 0 7 36 chr } cash @ abs 6 1 pnum
+  9 7 76 chr pop @ 6 10 pnum }
+ dup 1 = { yr @ 4 0 pnum 4 7 46 chr 5 7 mon @ 1+ 10 / 48 + chr 6 7 mon @ 1+ 10 mod 48 + chr
+  8 7 82 chr 9 7 dr @ sg chr 10 7 67 chr 11 7 dc @ sg chr 12 7 73 chr 13 7 di @ sg chr }
+ 2 = { s" pod" 0 7 tx tax @ 2 3 pnum 5 7 37 chr
+  spd @ 0 = { s" stop" | spd @ 1 = { s" x1" | s" x4" } } 7 7 tx ai @ { s" AI" 13 7 tx } } ;
+: taxs s" podatek" say tax @ 2 8 pnum 10 7 37 chr ;
+: klaw key? dup 0 = { drop exit }
+ dup 119 = over 128 = or { 0 -1 mv }
+ dup 115 = over 129 = or { 0 1 mv }
+ dup 97 = over 131 = or { -1 0 mv }
+ dup 100 = over 130 = or { 1 0 mv }
+ dup 48 > over 57 < and { dup 48 - dup 7 = { drop 9 } dup 8 = { drop 0 } tool ! tshow }
+ dup 32 = over 13 = or { bld }
+ dup 43 = over 61 = or { tax @ 1+ 20 min tax ! taxs }
+ dup 45 = { tax @ 1- 0 max tax ! taxs }
+ dup 112 = { spd @ 1+ 3 mod spd ! spd @ 0 = { s" pauza" | spd @ 1 = { s" tempo x1" | s" tempo x4" } } say }
+ dup 120 = { ai @ not ai ! ai @ { s" AI gra" | s" AI wylaczone" } say }
+ dup 122 = { zapis } dup 111 = { odczyt } dup 110 = { nowe }
+ 113 = { 0 go ! } ;
+: graj gfx clr nowe 1 go ! t lt ! t at !
+ begin klaw spd @ { t lt @ - spd @ 2 = { 200 | 800 } > { t lt ! month } }
+  ai @ { t at @ - 250 > { t at ! act } } stat 10 ms go @ not until ;
+: main graj txt cls ." MIASTKO: rok " yr @ . ." ludzi " pop @ . cr
+ sys @ { s" menu" chain } ;

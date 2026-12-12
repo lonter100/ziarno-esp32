@@ -1,0 +1,25 @@
+( NNCYFRY: siec 15-24-10 rozpoznaje cyfry 3x5 z szumem; uczy sie, testuje, zapisuje wagi )
+uses nnlib
+arr wz 10 var cel var kr
+15 nn 24 RELU dense 10 SOFT dense
+1 10 tensor cel !
+( cyfry: 15 bitow, wiersz po wierszu, 3 piksele w wierszu )
+: w! 4 * wz + ! ;
+$7B6F 0 w! $2C97 1 w! $73E7 2 w!
+$73CF 3 w! $5BC9 4 w! $79CF 5 w!
+$79EF 6 w! $7292 7 w! $7BEF 8 w!
+$7BCF 9 w!
+( wzor cyfry d z n odwroconymi losowymi pikselami )
+: wzor 0 loc{ d n b } d 4 * wz + @ to b n { n [ 1 15 rnd << b xor to b ] }
+ 15 [ b 14 i - >> 1 and 65536 * wej i t! ] ;
+: ucz1 loc{ d n } d n wzor naprzod cel @ 0 tfill 65536 cel @ d t! cel @ kr @ ucz ;
+: rund 10 [ i 0 ucz1 i 1 ucz1 ] ;
+: traf 0 loc{ n s } 10 [ 20 [ j n wzor naprzod klasa j = s + to s ] ] s 2/ ;
+: pokaz loc{ d } d 1 wzor 5 [ 3 [ wej j 3 * i + t@ { 35 | 46 } emit ] cr ] naprzod
+ ." -> " klasa . ." pewnosc " wyj klasa t@ 100 * 16 >> . ." %" cr ;
+: main nnopis t 0.1 kr !
+ 200 [ i 150 = { 0.02 kr ! } rund i 40 mod 39 = { ." runda " i 1+ . ." trafnosc (1 blad) " 1 traf . ." %" cr } ]
+ t swap - ." uczenie " . ." ms" cr
+ ." trafnosc: czyste " 0 traf . ." %, 1 blad " 1 traf . ." %, 2 bledy " 2 traf . ." %" cr
+ 3 pokaz 8 pokaz s" cyfry.nn" nnzapis ." wagi w cyfry.nn" cr ;
+main

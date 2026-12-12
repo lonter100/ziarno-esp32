@@ -1,0 +1,106 @@
+( NNPOG: siec neuronowa uczy sie pogody dla punktu z radar.cfg, na zywo. )
+( Open-Meteo: 14 dni historii godzinowej. Siec 26-16-12: ostatnie 24 h i pora dnia -> )
+( temperatura na 12 h naprzod. Ocena na ostatnich 48 h, ktorych siec nie widzi przy nauce, )
+( wobec prognozy bez zmian. Wykres: 24 h wstecz, linia sieci, kropki Open-Meteo. )
+( Wagi w nnpog.w - nauka trwa dalej po ponownym uruchomieniu. Nauka: 30 tys. przykladow, )
+( z zapisanych wag i po kazdej godzinie nowych danych 5 tys.; gwiazdka = przerwa. q koniec )
+uses nnlib
+var adr var len var szer var dlug var bp var t0 var off var tnow var ni var psek
+var lim var ep var kon var tpob var bsie var bsta var nuc var teraz var cel var mn var mx var tzap
+buf url 320
+buf cfg 160
+arr tp 400
+arr pr 12
+const WE 24
+const WY 12
+: ak swap 4 * + @ ;
+: pk swap 4 * + ! ;
+( --- tekst --- )
+: ch bp @ c! 1 bp +! ;
+: st$ begin dup c@ dup while ch 1+ repeat drop drop ;
+: dg dup 9 > { dup 10 / dg } 10 mod 48 + ch ;
+: nr 1 loc{ n d m } d { d [ m 10 * to m ] } n m / dg
+ d { 46 ch d [ m 10 / to m n m / 10 mod 48 + ch ] } ;
+( --- JSON --- )
+: at adr @ + c@ ;
+: klucz 0 loc{ p s n } p at 34 <> { 0 exit } s slen to n
+ n [ p 1+ i + at s i + c@ <> { 0 exit } ] p n + 1+ at 34 = p n + 2 + at 58 = and ;
+: cyfra? dup 47 > swap 58 < and ;
+: liczba 0 -1 1 loc{ p d v f g } begin p at 32 = while p 1+ to p repeat
+ p at 45 = { -1 to g p 1+ to p }
+ begin p at dup 46 = swap cyfra? or while p at 46 = { 0 to f | f 0 < { v 10 * p at 48 - + to v |
+ f d < { v 10 * p at 48 - + to v f 1+ to f } } } p 1+ to p repeat
+ f 0 < { 0 to f } begin f d < while v 10 * to v f 1+ to f repeat v g * ;
+: tabl loc{ p } 0 ni ! p 1+ to p begin p at 93 <> ni @ 400 < and while
+ p at 110 = { ni @ { ni @ 1- tp ak | 0 } ni @ tp pk | p 1 liczba ni @ tp pk } 1 ni +!
+ begin p at dup 44 <> swap 93 <> and while p 1+ to p repeat p at 44 = { p 1+ to p } repeat ;
+: pole loc{ p } p s" current" klucz { 1 psek ! exit } p s" hourly" klucz { 2 psek ! exit }
+ p s" current_units" klucz { 0 psek ! exit } p s" hourly_units" klucz { 0 psek ! exit }
+ p s" utc_offset_seconds" klucz { p 21 + 0 liczba off ! exit }
+ psek @ 1 = { p s" time" klucz { p 7 + 0 liczba tnow ! } exit }
+ psek @ 2 = { p s" time" klucz { p 8 + 0 liczba t0 ! exit }
+ p s" temperature_2m" klucz { p 17 + tabl } } ;
+: skan 0 psek ! 0 ni ! len @ 1 < { exit } len @ [ i at 34 = { i pole } ] ;
+( --- ustawienia z radar.cfg: szerokosc, dlugosc --- )
+: nast begin dup at dup 10 <> swap 0 <> and while 1+ repeat dup at 10 = { 1+ } ;
+: lcfg 0 loc{ n } 522297 szer ! 210122 dlug ! cfg s" radar.cfg" fread to n
+ n 0 > { 0 cfg n + c! cfg adr ! 0 4 liczba szer ! 0 nast 4 liczba dlug ! } ;
+: adres url bp ! s" http://api.open-meteo.com/v1/forecast?latitude=" st$ szer @ 4 nr
+ s" &longitude=" st$ dlug @ 4 nr s" &current=temperature_2m&hourly=temperature_2m" st$
+ s" &past_days=14&forecast_days=2&timezone=auto&timeformat=unixtime" st$ 0 ch ;
+: polacz myip 0 = { ." lacze z wifi..." cr s" wifi 0" sh s" wifi j" sh } ;
+( pobranie: tp = temperatury w dziesiatych, teraz = indeks biezacej godziny )
+: pobierz adres url wget len ! adr ! len @ 0 < { ." blad pobierania " len @ . cr 0 exit }
+ skan tnow @ t0 @ - 3600 / ni @ 1- min teraz ! t tpob ! ni @ 100 > ;
+( --- dane dla sieci: 1 C = 0.1 w 16.16 --- )
+: godz t0 @ off @ + 3600 / + 24 mod ;
+: wejscie loc{ k } WE [ k i - tp ak k tp ak - 655 * wej i t! ]
+ k godz 15 * dup sin wej WE t! cos wej WE 1+ t! ;
+: celu loc{ k } WY [ k i + 1+ tp ak k tp ak - 655 * cel @ i t! ] ;
+: pierw WE 1- ;
+: ost teraz @ WY - ;
+( uczenie: losowe godziny poza ostatnimi 48 h )
+: krok 0 loc{ k } nuc @ lim @ < not { exit } ost 48 - pierw - to k k 1 < { exit }
+ 32 [ k rnd pierw + dup wejscie celu naprzod cel @ 0.01 ucz 1 nuc +! ] ;
+( blad w dziesiatych stopnia na ostatnich 48 h: siec i bez zmian )
+: ocena 0 0 0 loc{ a b k } 48 [ ost 47 - i + to k k wejscie naprzod
+ WY [ wyj i t@ 655 / k tp ak + k i + 1+ tp ak - abs a + to a
+ k i + 1+ tp ak k tp ak - abs b + to b ] ] a 48 WY * / bsie ! b 48 WY * / bsta ! ;
+: prog teraz @ wejscie naprzod WY [ wyj i t@ 655 / teraz @ tp ak + i pr pk ] ;
+( --- wykres: godzina h od -24 do +12, x = 2 + 3 razy h+24 --- )
+: hx 24 + 3 * 2 + ;
+: vy mn @ - 44 * mx @ mn @ - / 54 swap - ;
+: zakres teraz @ tp ak dup mn ! mx ! 37 [ teraz @ 24 - i + tp ak dup mn @ min mn ! mx @ max mx ! ]
+ WY [ i pr ak dup mn @ min mn ! mx @ max mx ! ] mx @ mn @ - 20 < { mn @ 10 - mn ! mn @ 20 + mx ! } ;
+( napisy )
+var kx var ky
+: oc kx @ 16 < { kx @ ky @ rot chr 1 kx +! | drop } ;
+: ot begin dup c@ dup while oc 1+ repeat drop drop ;
+: odn dup 9 > { dup 10 / odn } 10 mod 48 + oc ;
+: gdzie ky ! kx ! ;
+: t1 dup 0 < { 45 oc negate } dup 10 / odn 46 oc 10 mod 48 + oc ;
+: rys hold clr zakres
+ 0 0 gdzie s" SIEC " ot nuc @ 1000 / odn 107 oc 9 0 gdzie teraz @ tp ak t1 67 oc
+ 0 hx 9 0 hx 55 line 0 hx 9 1 plot
+ 24 [ i 24 - dup hx swap teraz @ + tp ak vy i 23 - dup hx swap teraz @ + tp ak vy line ]
+ WY [ i 1+ dup hx swap teraz @ + tp ak vy 1 plot ]
+ 0 hx teraz @ tp ak vy 1 hx 0 pr ak vy line
+ WY 1- [ i 1+ hx i pr ak vy i 2 + hx i 1+ pr ak vy line ]
+ 0 7 gdzie t 3000 / 3 mod dup 0 = { s" blad sieci " ot bsie @ t1 67 oc } dup 1 = { s" bez zmian  " ot bsta @ t1 67 oc }
+ 2 = { s" linia=siec .=OM" ot } nuc @ lim @ < not { 15 0 gdzie 42 oc } show ;
+( --- glowna petla --- )
+: dane begin pobierz not while hold clr 0 3 gdzie s" brak danych..." ot show
+ key? 113 = { 1 kon ! exit } 5000 ms repeat ;
+: zapis s" nnpog.w" nnzapis t tzap ! ;
+: main lcfg polacz gfx 0 kon ! 0 nuc ! 0 bsie ! 0 bsta !
+ WE 2 + nn 16 TANH dense WY LIN dense 1 WY tensor cel !
+ 30000 lim ! s" nnpog.w" nnwczyt { ." wczytane wagi z nnpog.w" cr 5000 lim ! } t tzap !
+ dane kon @ { txt exit }
+ ." godzin danych " ni @ . ." teraz " teraz @ . cr
+ begin krok ocena prog rys
+ t tpob @ - 3600000 > { pobierz drop 5000 lim +! }
+ t tzap @ - 600000 > { zapis }
+ key? 113 = { 1 kon ! } kon @ until
+ zapis txt ." nauczone przyklady " nuc @ . ."  blad sieci " bsie @ . ."  bez zmian " bsta @ . ." (dziesiate C)" cr
+ sys @ { s" menu" chain } ;
+main

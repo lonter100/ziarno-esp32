@@ -1,0 +1,30 @@
+( KOSTKA 3D: strzalki obracaja, spacja pauza, q koniec; fps w rogu )
+arr vx 8 arr vy 8 arr vz 8 arr sx 8 arr sy 8
+var a var b var ca var sa var cb var sb
+var go var jedz var fr var t0 var fps
+: pn loc{ n c r } 3 [ c 2 + i - r n 10 mod 48 + chr n 10 / to n ] ;
+: init 8 [ i 1 and { 20 | -20 } i 4 * vx + !
+ i 2 and { 20 | -20 } i 4 * vy + !
+ i 4 and { 20 | -20 } i 4 * vz + ! ] ;
+( obrot wokol osi Y o kat a i X o kat b, rzut perspektywiczny )
+: pv loc{ x y z k }
+ x ca @ f* z sa @ f* - x sa @ f* z ca @ f* + to z to x
+ y cb @ f* z sb @ f* - y sb @ f* z cb @ f* + to z to y
+ x 64 * z 90 + / 64 + k 4 * sx + !
+ y 64 * z 90 + / 32 + k 4 * sy + ! ;
+: edges 8 [ 3 [ j 1 i << and not
+ { j 4 * sx + @ j 4 * sy + @
+ j 1 i << or dup 4 * sx + @ swap 4 * sy + @ line } ] ] ;
+: frm a @ cos ca ! a @ sin sa ! b @ cos cb ! b @ sin sb !
+ 8 [ i 4 * vx + @ i 4 * vy + @ i 4 * vz + @ i pv ]
+ hold clr edges fps @ 13 0 pn show ;
+: klaw key? dup 0 = { drop exit }
+ dup 32 = { jedz @ not jedz ! }
+ dup 128 = { b @ 10 + 360 mod b ! } dup 129 = { b @ 350 + 360 mod b ! }
+ dup 130 = { a @ 10 + 360 mod a ! } dup 131 = { a @ 350 + 360 mod a ! }
+ 113 = { 0 go ! } ;
+: main init gfx 0 a ! 20 b ! 1 go ! 1 jedz ! 0 fr ! t t0 ! 0 fps !
+ begin klaw jedz @ { a @ 3 + 360 mod a ! b @ 2 + 360 mod b ! } frm
+ 1 fr +! t t0 @ - 999 > { fr @ fps ! 0 fr ! t t0 ! }
+ go @ not until txt ." fps " fps @ . cr sys @ { s" menu" chain } ;
+main

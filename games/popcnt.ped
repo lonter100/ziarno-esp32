@@ -1,0 +1,17 @@
+( popcount: asm vs PED )
+code pcnt  ( n -- liczba jedynek )
+  pop a2
+  movi a3, 0
+p1: beqz a2, p2      ( petla po bitach )
+  addi a4, a2, -1
+  and a2, a2, a4
+  addi a3, a3, 1
+  j p1
+p2: push a3
+  ret
+end-code
+: pped loc{ n } 0 begin n while n n 1- and to n 1+ repeat ;
+n: pnib loc{ n } 0 begin n while n n 1- and to n 1+ repeat ;
+: ta 0 100000 [ i pcnt + ] ;
+: tp 0 100000 [ i pped + ] ;
+: tn 0 100000 [ i pnib + ] ;

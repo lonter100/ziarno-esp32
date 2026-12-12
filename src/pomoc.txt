@@ -1,0 +1,199 @@
++	( a b -- a+b )
+-	( a b -- a-b )
+*	( a b -- a*b )
+/	( a b -- a/b ) dzielenie calkowite ze znakiem
+mod	( a b -- reszta )
+and	( a b -- a&b ) bitowe
+or	( a b -- a|b ) bitowe
+xor	( a b -- a^b ) bitowe
+min	( a b -- mniejsza )
+max	( a b -- wieksza )
+<<	( a n -- a<<n )
+>>	( a n -- a>>n ) arytmetyczne (ze znakiem)
+=	( a b -- f ) 1 gdy rowne, inaczej 0
+<>	( a b -- f ) 1 gdy rozne
+<	( a b -- f ) 1 gdy a<b
+>	( a b -- f ) 1 gdy a>b
+f*	( f g -- f*g ) mnozenie 16.16
+!	( v adr -- ) zapis komorki (4 B)
+c!	( v adr -- ) zapis bajtu
++!	( n adr -- ) dodaj n do komorki
+1+	( n -- n+1 )
+1-	( n -- n-1 )
+2*	( n -- 2n )
+2/	( n -- n/2 )
+negate	( n -- -n )
+abs	( n -- |n| )
+not	( f -- !f ) 0 -> 1, inne -> 0
+0<	( n -- f ) 1 gdy ujemna
+@	( adr -- v ) odczyt komorki (4 B)
+c@	( adr -- bajt )
+>f	( n -- f ) liczba calkowita na 16.16 (literal: 1.5 -0.25 = od razu 16.16)
+f>	( f -- n ) 16.16 na calkowita
+dup	( a -- a a )
+over	( a b -- a b a )
+swap	( a b -- b a )
+nip	( a b -- b )
+rot	( a b c -- b c a )
+drop	( a -- )
+i	( -- n ) licznik biezacej petli [ ]
+j	( -- n ) licznik petli zewnetrznej
+:	: nazwa ... ;  definicja (kod natywny); nazwy do 7 znakow
+n:	n: nazwa ... ;  definicja w nibblekodzie (~4x mniej pamieci, ~10x wolniej)
+code	code nazwa ... end-code  asembler Xtensa; pop/push aN = stos PED-u, wolne a2-a7
+;	koniec definicji
+var	var x  zmienna (komorka; x daje adres)
+arr	arr t 10  tablica komorek (adres; t 4 + = druga)
+buf	buf b 100  tablica bajtow
+const	const N 32  stala (wstawiana jako liczba)
+[	n [ ... ]  petla n razy (0 = bez konca, Ctrl+C przerywa); licznik: i
+]	koniec petli [
+{	f { ... }  wykonaj gdy f<>0;  f { tak | nie }  z else
+|	else w { ... | ... }
+}	koniec warunku
+else	jak | w warunku
+begin	begin ... f until  /  begin f while ... repeat
+until	( f -- ) wroc do begin gdy f=0
+while	( f -- ) wyjdz z petli gdy f=0
+repeat	wroc do begin
+exit	wyjscie ze slowa (tez z petli)
+loc{	: f loc{ a b } ... ;  zmienne lokalne ze stosu (zera przed loc{ = lokalne bez wartosci)
+to	v to a  zapis do zmiennej lokalnej
+case	k case 1 of ... endof 2 of ... endof endcase
+of	( k v -- ) galaz case gdy k=v
+endof	koniec galezi case
+endcase	koniec case
+uses	uses plik  wczytaj biblioteke (raz)
+'	' slowo  ( -- adr ) adres slowa, dla exec
+s"	s" tekst"  ( -- adr ) napis z zerem na koncu
+."	." tekst"  wypisz tekst
+(	( komentarz )  bez nawiasow w srodku
+.	( n -- ) wypisz liczbe
+emit	( znak -- ) wypisz znak
+cr	nowa linia
+type	( adr -- ) wypisz napis (do zera)
+.s	pokaz stos
+.h	( n -- ) wypisz szesnastkowo
+ms	( n -- ) czekaj n ms (Ctrl+C przerywa)
+t	( -- ms ) czas od startu w ms
+us	( -- us ) czas od startu w mikrosekundach
+rnd	( n -- 0..n-1 ) losowa
+seed	( n -- ) ustaw ziarno rnd (powtarzalny ciag)
+key?	( -- znak lub 0 ) klawisz bez czekania; strzalki 128 gora 129 dol 130 prawo 131 lewo
+key	( -- znak ) czekaj na klawisz
+pin	( nr v -- ) wyjscie GPIO
+get	( nr -- v ) wejscie GPIO
+pwm	( nr 0..255 -- ) wypelnienie PWM
+tone	( nr Hz -- ) dzwiek (0 Hz = cisza)
+send	( v kolejka -- ) kolejki 0..3 miedzy zadaniami
+recv	( kolejka -- v ) czeka na wartosc
+bye	zakoncz program
+cls	wyczysc konsole
+gfx	OLED tylko dla programu (128x64)
+txt	OLED wraca do konsoli
+clr	wyczysc ekran gfx
+plot	( x y kolor -- ) punkt
+line	( x0 y0 x1 y1 -- ) linia
+box	( x y w h kolor -- ) prostokat wypelniony
+chr	( kol wiersz znak -- ) znak 8x8 (16 kol x 8 wierszy)
+hold	czekaj az ekran pokaze poprzednia klatke, wstrzymaj wysylanie
+show	wyslij klatke na ekran
+slen	( napis -- n ) dlugosc
+s=	( n1 n2 -- f ) napisy rowne
+scpy	( zrodlo cel -- ) kopiuj napis
+scat	( zrodlo cel -- ) dopisz napis
+num	( napis -- n ) liczba z napisu
+accept	( bufor max -- n ) wczytaj linie z klawiatury
+f/	( f g -- f/g ) dzielenie 16.16
+f.	( f -- ) wypisz 16.16
+sin	( stopnie -- f ) sinus 16.16
+cos	( stopnie -- f ) cosinus 16.16
+sqrt	( n -- pierwiastek )
+tensor	( r c -- t ) nowy tensor r x c (zera) na stercie NN 30 KB; liczby 16.16, np. 0.25
+nnreset	usun wszystkie tensory
+nnfree	( -- n ) wolne bajty sterty NN
+tdim	( t -- r c ) wymiary tensora
+tlen	( t -- n ) liczba elementow
+t@	( t i -- f ) element i
+t!	( f t i -- ) zapisz element i
+tfill	( t f -- ) wypelnij wartoscia
+trand	( t f -- ) losowo z [-f, f)
+tcopy	( a b -- ) b = a
+t+	( a b c -- ) c = a+b (element po elemencie; c moze byc a lub b)
+t-	( a b c -- ) c = a-b
+t*	( a b c -- ) c = a*b element po elemencie
+tscale	( t f -- ) t = t*f
+taxpy	( a f b -- ) b = b + f*a
+tclip	( t f -- ) przytnij do [-f, f]
+dot	( a b -- f ) iloczyn skalarny
+tsum	( t -- f ) suma elementow
+argmax	( t -- i ) indeks najwiekszego
+mse	( a b -- f ) sredni kwadrat roznicy
+mxv	( W x y -- ) y = W*x (W r x c, x c, y r)
+mtxv	( W d e -- ) e = W^T*d (wsteczna propagacja)
+outer+	( d x f W -- ) W = W + f*d*x^T (uczenie wag)
+relu	( t -- ) max(0,x) w miejscu
+sigmoid	( t -- ) 1/(1+e^-x) w miejscu
+tanh	( t -- ) tangens hiperboliczny w miejscu
+softmax	( t -- ) e^x / suma w miejscu
+drelu	( y d -- ) d = d * relu'(y)
+dsigm	( y d -- ) d = d * y(1-y)
+dtanh	( y d -- ) d = d * (1-y*y)
+t.	( t -- ) wypisz tensor wierszami
+exec	( adr -- ) wywolaj slowo z adresu (')
+ip	( a b c d -- adres ) adres IPv4 jako liczba, np. 192 168 0 22 ip
+ip.	( adres -- ) wypisz a.b.c.d
+myip	( -- adres ) wlasny adres po wifi j, 0 = brak polaczenia
+udp>	( bufor n adres port -- wynik ) wyslij UDP (do 200 B, port zrodlowy 4000): 0 ok, 1 brak polaczenia, 2 adresat nie odpowiada (ARP), 3 zajete
+udp<	( bufor -- n ) odebrany datagram do bufora (do 200 B), -1 gdy nic nie ma; nadawca: udpod
+udpod	( -- adres port ) nadawca ostatniego datagramu z udp<
+wget	wget URL  pobierz http:// albo https:// (TLS 1.2 RSA+AES-GCM, bez sprawdzania certyfikatu), wypisz kod i tresc; wget t = test kryptografii; slowo PED: ( url -- adres n ) tresc w pamieci do nastepnego wget, n < 0 blad: -1 brak sieci, -2 DNS, -3 TCP, -4 TLS, -5 czas, -6 zajete, -7 pliki, -8 adres, -kod HTTP
+sh	( napis -- ) wykonaj polecenie powloki, np. s" wifi j" sh
+fread	( bufor napis -- n ) wczytaj plik, -1 gdy brak
+fwrite	( bufor n napis -- ) zapisz plik
+fsize	( napis -- n ) rozmiar pliku, -1 gdy brak
+fname	( n -- napis lub 0 ) nazwa n-tego pliku
+chain	( napis -- ) po zakonczeniu uruchom ten plik (czysty slownik)
+sys	( -- adr ) 8 komorek przezywajacych new i chain
+help	help [slowo]  lista polecen albo opis slowa
+ls	pliki: rozmiar, (bajty na flashu), [czesci]
+cat	cat plik  pokaz plik
+rm	rm plik  usun plik
+cp	cp a b  kopiuj plik
+mv	mv a b  zmien nazwe
+df	zajete i wolne miejsce
+save	save plik  linie az do samotnej kropki
+rx	rx plik n  odbierz n surowych bajtow (tools/put.py)
+pakuj	spakuj pliki zapisane bez kompresji
+vi	vi plik  edytor; ^S zapis ^Q wyjscie ^R uruchom ^F szukaj ^G linia ^K/^U wytnij/wklej
+ed	ed plik  edytor liniowy: l a i d r w q
+load	load plik  wykonaj program (ponowne load usuwa poprzednia wersje)
+run	run plik  program jako zadanie w tle
+run1	run1 plik  program na rdzeniu 1
+kill1	zatrzymaj program na rdzeniu 1
+new	usun wszystkie definicje, zmienne i napisy
+forget	forget slowo  usun slowo i wszystkie nowsze (odzyskuje pamiec)
+words	lista slow
+see	see slowo  deasembler (kod natywny, code) albo listing nibblekodu
+dbg	dbg 0|1|2  sledzenie wywolan / krokowo dla nowo kompilowanego kodu
+prof	prof kod  czas wykonania w us
+top	CPU, stosy zadan, pamiec PED-u (kod / dane / slowa)
+ps	lista zadan
+kill	kill n  usun zadanie
+led	led [pin [ms]]  mruganie w tle
+mem	mem adr [n]  pokaz pamiec
+wdt	wdt [0|1|t]  watchdog: stan i przyczyna restartu; 0 wyl, 1 wl, t test (zawieszenie -> restart po 2 s)
+wifi	wifi [skan|j [NAZWA]|k HASLO SIEC|r|p|a|t N|0]  Wi-Fi bez bibliotek: stan; skan = sieci na kanalach 1-13 (kanal, RSSI, BSSID, nazwa): j = dolacz do sieci z pliku wifi.cfg (linia 1 siec, linia 2 haslo; WPA2, DHCP); polaczenie zostaje w tle (zadanie siec: ARP, ping, udp), wifi pokazuje IP; j NAZWA = bez hasla, do EAPOL 1/4; k = PMK z hasla (sprawdzian); e = AES (wektor FIPS-197); r = 3 s nasluchu na kanale 6; p = 20 x probe request (test nadawania: odpowiedzi do nas); a = rejestry analogowe; t N = tylko N operacji startu (diagnostyka); 0 = rozlacz i wylacz
+udp	udp [a.b.c.d PORT tekst]  bez argumentow: odebrane datagramy UDP (do 3, po 200 B; nadawca:port>port tekst); z argumentami: wyslij tekst (port zrodlowy 4000; adres przez ARP, poza siecia przez brame); wymaga wifi j
+poke	poke adr v  zapisz slowo
+go	go adr  wywolaj kod
+fmem	fmem adr  32 B z flasha
+i2c	skan magistrali I2C
+oled	stan OLED
+up	czas pracy
+mhz	zegar CPU
+bench	test szybkosci
+eco	eco 0|1  oszczedzanie energii
+core	licznik pracy rdzenia 1
+boom	test paniki
+reset	restart plytki

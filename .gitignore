@@ -1,0 +1,9 @@
+build/
+__pycache__/
+# flash backups (original firmware, old file systems) — large, local only
+backup/
+# Wi-Fi credentials and probe dumps never go into the repository
+wifi.cfg
+sonda/zrzut*.txt
+sonda/.pio/
+sonda/slad*.bin

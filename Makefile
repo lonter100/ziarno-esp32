@@ -33,9 +33,11 @@ restore:
 
 # testy na płytce z RAM (flash z systemem nietknięty; pliki testowe _t* są usuwane)
 test: $(B)/ziarno.bin
+	python3 tools/kolizje.py
 	python3 tests/run.py
 
 test-szybki: $(B)/ziarno.bin
+	python3 tools/kolizje.py
 	python3 tests/run.py --szybkie
 
 test-pelny: $(B)/ziarno.bin

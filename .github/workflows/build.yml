@@ -23,6 +23,8 @@ jobs:
         run: pip install esptool
       - name: Build
         run: make TC=$PWD/xtensa-esp-elf/bin/xtensa-esp32-elf-
+      - name: PĘD name collisions in games/
+        run: python3 tools/kolizje.py
       - name: KZ reference self-check (tools/kz.py round trip)
         run: |
           python3 - <<'PY'

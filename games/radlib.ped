@@ -5,7 +5,7 @@ var kx var ky var tpob var kat var berr var el var tk var ex var ey var bp
 var zas var zi var zm var lim var szer var dlug var pinb var cxm var cym
 var pn var sel var selh var pm var nm var nt var kon var budz var alarm var tsav var chg
 var ekr var tpog var pmam var pbl var ptem var pwil var podcz var pkod var pcis var pwia var pkier
-var jkod var jmax var jmin var psek var ms var md var mk var mn
+var jkod var jmax var jmin var psek var oxs var oxd var oxk var oxn
 buf cs 320
 buf ty 200
 buf url 420
@@ -99,26 +99,26 @@ n: zasg zi @ zkm zas ! zas @ 1000 * zm ! zas @ 1000000 * 1852 / lim ! ;
 : zcfg cfg bp ! szer @ 4 nr s"  szerokosc" st$ 10 ch dlug @ 4 nr s"  dlugosc" st$ 10 ch
  zas @ 0 nr s"  zasieg km: 10 25 50 100" st$ 10 ch
  pinb @ 0 nr s"  pin brzeczyka, 0 = brak" st$ 10 ch cfg bp @ cfg - s" radar.cfg" fwrite ;
-: lcfg 0 loc{ n } ms @ szer ! md @ dlug ! 50 zas ! 0 pinb !
+: lcfg 0 loc{ n } oxs @ szer ! oxd @ dlug ! 50 zas ! 0 pinb !
  cfg s" radar.cfg" fread to n n 1 < { zcfg | 0 cfg n + c! cfg adr !
  0 4 liczba 0 nast dup 4 liczba swap nast dup 0 liczba swap nast 0 liczba
- pinb ! zas ! dlug ! szer ! szer @ 0 = dlug @ 0 = or { ms @ szer ! md @ dlug ! } }
+ pinb ! zas ! dlug ! szer ! szer @ 0 = dlug @ 0 = or { oxs @ szer ! oxd @ dlug ! } }
  zas @ 1 < { 50 zas ! }
  zas @ 11 < { 0 | zas @ 26 < { 1 | zas @ 51 < { 2 | 3 } } } zi ! zasg
- dlug @ md @ - mk @ * 1000 / cxm ! szer @ ms @ - 11132 * 1000 / cym ! ;
+ dlug @ oxd @ - oxk @ * 1000 / cxm ! szer @ oxs @ - 11132 * 1000 / cym ! ;
 ( --- mapa: radar.map. Linia 1: O + punkt odniesienia hex: 5 znakow szerokosc, 5 dlugosc )
 ( w 1/10000 stopnia, 4 znaki: metry na 1/10000 stopnia dlugosci razy 1000. Dalej punkty )
 ( po 6 znakow hex = x, y w 100 m + 2048 od punktu O; linia T, potem miasta. )
 : hc c@ dup 64 > { 55 - | 48 - } ;
-: hx loc{ a n } 0 n [ 16 * a i + hc + ] ;
-: lmapa 522300 ms ! 210100 md ! 6818 mk ! mb s" radar.map" fread dup 0 < { drop 0 } mn !
- mn @ 15 > { mb c@ 79 = { mb 1+ 5 hx ms ! mb 6 + 5 hx md ! mb 11 + 4 hx mk ! } } ;
+: hxn loc{ a n } 0 n [ 16 * a i + hc + ] ;
+: lmapa 522300 oxs ! 210100 oxd ! 6818 oxk ! mb s" radar.map" fread dup 0 < { drop 0 } oxn !
+ oxn @ 15 > { mb c@ 79 = { mb 1+ 5 hxn oxs ! mb 6 + 5 hxn oxd ! mb 11 + 4 hxn oxk ! } } ;
 : h3 dup hc 256 * over 1+ hc 16 * + swap 2 + hc + 2048 - 100 * ;
 n: mpunkt loc{ p w } w { nt @ 80 < { mb p + h3 cxm @ - nt @ mtx pk
  mb p + 3 + h3 cym @ - nt @ mty pk 1 nt +! } exit }
  nm @ 300 < { mb p + h3 cxm @ - nm @ rzx pk mb p + 3 + h3 cym @ - nm @ rzy pk 1 nm +! } ;
-: lpkt 0 0 loc{ p w } 0 nm ! 0 nt ! mn @ 1 < { exit } mb c@ 79 = { 16 to p }
- begin p mn @ < while mb p + c@ dup 84 = { drop 1 to w p 1+ to p |
+: lpkt 0 0 loc{ p w } 0 nm ! 0 nt ! oxn @ 1 < { exit } mb c@ 79 = { 16 to p }
+ begin p oxn @ < while mb p + c@ dup 84 = { drop 1 to w p 1+ to p |
  48 < { p 1+ to p | p w mpunkt p 6 + to p } } repeat ;
 ( --- polozenie: metry od srodka, x na wschod, y na polnoc --- )
 : km 1852 * 1000000 / ;

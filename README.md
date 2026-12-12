@@ -45,6 +45,7 @@ Default serial port: `/dev/ttyUSB0` (`make PORT=...`).
 
 Tools (`tools/`): `term.py` terminal (Ctrl+] quits), `put.py file…` uploads files to the board,
 `get.py file [--do local]` downloads a file from the board (shell command `tx`),
+`kolizje.py` finds names in `games/` that shadow built-in words (e.g. `var ms` breaks `30 ms`; run by `make test`),
 `kz.py c|d in out` compression bit-exact with the board, `wyrownaj.py` aligns `call0` targets between `.text` and `.t2`
 (run it when the linker reports "misaligned call target"), `mkkz.py` (called by `make`) packs the dictionary and `help` texts
 into the image, `mkfont.py` font converter.

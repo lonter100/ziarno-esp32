@@ -1111,6 +1111,15 @@ word_begin:                             # a2..a3 nazwa: przełącz emisję na ob
 
         .align 4                        # cel call0 z innej sekcji
 dict_add:                               # a2..a3 nazwa -> a2 = nowy wpis (wyzerowany)
+        addi    a1, a1, -16             # nazwa słowa wbudowanego? -> ostrzeżenie
+        s32i    a0, a1, 0
+        s32i    a2, a1, 4
+        s32i    a3, a1, 8
+        call0   dict_cien
+        l32i    a0, a1, 0
+        l32i    a2, a1, 4
+        l32i    a3, a1, 8
+        addi    a1, a1, 16
         sub     a6, a3, a2
         bgeui   a6, 8, err_name         # nazwa najwyżej 7 znaków
         l32i    a7, a12, V_NDEF
@@ -1145,6 +1154,69 @@ dict_add:                               # a2..a3 nazwa -> a2 = nowy wpis (wyzero
         s32i    a7, a12, V_NDEF
         mov     a2, a4
         ret
+
+        .align 4
+dict_cien:                              # a2..a3 nazwa: wbudowana (inltab/wordtab) -> "uwaga: X = wbudowane"
+        addi    a1, a1, -32
+        s32i    a0, a1, 0
+        s32i    a2, a1, 4
+        s32i    a3, a1, 8
+        movi    a4, inltab
+        movi    a5, 16
+        call0   tab_find
+        bnez    a2, 5f
+        l32i    a2, a1, 4
+        l32i    a3, a1, 8
+        movi    a4, wordtab
+        movi    a5, 12
+        call0   tab_find
+        beqz    a2, 9f
+5:      movi    a2, s_cien1
+        call0   puts_i
+        l32i    a2, a1, 4
+6:      l32i    a3, a1, 8
+        bgeu    a2, a3, 7f
+        s32i    a2, a1, 12
+        l8ui    a2, a2, 0
+        call0   putc
+        l32i    a2, a1, 12
+        addi    a2, a2, 1
+        j       6b
+7:      movi    a2, s_cien2
+        call0   puts_i
+9:      l32i    a0, a1, 0
+        addi    a1, a1, 32
+        ret
+
+        .align 4
+puts_i:                                 # a2 = napis w IRAM (wyrównany, tylko odczyt 32-bit), zero na końcu
+        addi    a1, a1, -16
+        s32i    a0, a1, 0
+1:      l32i    a3, a2, 0
+        s32i    a2, a1, 4
+        s32i    a3, a1, 8
+        movi    a4, 4
+2:      s32i    a4, a1, 12
+        l32i    a3, a1, 8
+        extui   a2, a3, 0, 8
+        beqz    a2, 9f
+        srli    a3, a3, 8
+        s32i    a3, a1, 8
+        call0   putc
+        l32i    a4, a1, 12
+        addi    a4, a4, -1
+        bnez    a4, 2b
+        l32i    a2, a1, 4
+        addi    a2, a2, 4
+        j       1b
+9:      l32i    a0, a1, 0
+        addi    a1, a1, 16
+        ret
+        .align 4
+s_cien1: .asciz "uwaga: "
+        .align 4
+s_cien2: .asciz " przykrywa slowo wbudowane\n"
+        .align 4
 
 word_end:
         ENT

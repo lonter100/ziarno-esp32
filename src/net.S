@@ -979,7 +979,12 @@ tls_hs:                                 # przetwórz pełne wiadomości uzgadnia
         j       1b
 2:      movi    a7, 11
         bne     a6, a7, 3f
-        mov     a2, a8                  # Certificate
+        mov     a2, a8                  # Certificate: łańcuch do zaufanego korzenia, nazwa hosta
+        call0   x5_lan
+        beqz    a2, 21f
+        call0   net_blad
+        j       9f
+21:     mov     a2, a8
         call0   tls_cert
         beqz    a2, 8f
         call0   tls_pin                 # przypięty klucz (tlspin) się zgadza?
@@ -1190,46 +1195,9 @@ tls_ske:                                # a2 = ServerKeyExchange: podpis PKCS#1 
         movi    a2, S_HC2
         movi    a3, S_H32
         call0   sha_fin
-        movi    a2, BN_X                # s^e mod n
-        addi    a3, a8, 44
-        mov     a4, a9
-        call0   bn_z_bajtow
-        call0   rsa_pot
-        movi    a2, NOUT+0x800
-        movi    a3, BN_O
-        mov     a4, a9
-        call0   bn_do_bajtow
-        movi    a2, NOUT+0xC00          # oczekiwane: 00 01 FF.. 00 DigestInfo(SHA-256) skrót
-        movi    a3, 0
-        s8i     a3, a2, 0
-        movi    a3, 1
-        s8i     a3, a2, 1
-        addi    a2, a2, 2
-        addi    a4, a9, -54
-        movi    a3, 0xFF
-1:      s8i     a3, a2, 0
-        addi    a2, a2, 1
-        addi    a4, a4, -1
-        bnez    a4, 1b
-        movi    a3, 0
-        s8i     a3, a2, 0
-        addi    a2, a2, 1
-        movi    a3, tls_di
-        movi    a4, 19
-        call0   wpa_cpy
-        movi    a3, S_H32
-        movi    a4, 32
-        call0   wpa_cpy
-        movi    a2, NOUT+0x800
-        movi    a3, NOUT+0xC00
-2:      l8ui    a4, a2, 0
-        l8ui    a5, a3, 0
-        bne     a4, a5, 8f
-        addi    a2, a2, 1
-        addi    a3, a3, 1
-        addi    a9, a9, -1
-        bnez    a9, 2b
-        movi    a2, 1
+        addi    a2, a8, 44              # podpis k B: PKCS#1 v1.5 (x509.S)
+        mov     a3, a9
+        call0   rsa_ver
         j       9f
 8:      movi    a2, 0
 9:      l32i    a0, a1, 0
@@ -2194,8 +2162,8 @@ cmd_wget:                               # wget URL | wget t (samosprawdzenie kry
         j       12b
 15:     call0   crlf
         j       90f
-20:     movi    a2, s_wuzy
-        call0   puts
+20:     movi    a2, s_wuzy               # napis w IRAM (x509.S)
+        call0   puts_i
 90:     l32i    a0, a1, 0
         l32i    a8, a1, 4
         l32i    a10, a1, 8
@@ -2207,8 +2175,19 @@ net_bladtxt:                            # a2 = kod < 0: opis błędu
         addi    a1, a1, -16
         s32i    a0, a1, 0
         s32i    a2, a1, 4
-        movi    a3, -10
+        movi    a3, -100
         bge     a3, a2, 2f              # -kod HTTP
+        movi    a3, -10
+        bne     a2, a3, 1f
+        movi    a2, s_we10              # -10, -11: napisy w IRAM (x509.S)
+        call0   puts_i
+        j       9f
+1:      movi    a3, -11
+        bne     a2, a3, 3f
+        movi    a2, s_we11
+        call0   puts_i
+        j       9f
+3:
         neg     a2, a2
         addi    a2, a2, -1
         slli    a2, a2, 2
@@ -2284,12 +2263,11 @@ s_https:  .asciz "https://"
 s_http:   .asciz "http://"
 s_hget:   .asciz "GET "
 s_hhost:  .asciz " HTTP/1.0\r\nHost: "
-s_hreszta: .asciz "\r\nUser-Agent: ZIARNO/0.14\r\nAccept: */*\r\nConnection: close\r\n\r\n"
+s_hreszta: .asciz "\r\nUser-Agent: ZIARNO/0.16\r\nAccept: */*\r\nConnection: close\r\n\r\n"
 s_w200:   .asciz "HTTP 200, "
 s_wbaj:   .asciz " B"
 s_wobc:   .asciz " (obcieto: za malo pamieci)"
 s_whttp:  .asciz "HTTP "
-s_wuzy:   .asciz "wget https://host/sciezka | http://... | wget t (test kryptografii)\n"
 s_we1:    .asciz "brak polaczenia (wifi j)\n"
 s_we2:    .asciz "DNS: nie znaleziono adresu\n"
 s_we3:    .asciz "TCP: serwer nie odpowiada\n"

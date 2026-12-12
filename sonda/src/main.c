@@ -103,7 +103,9 @@ static void zrzut(char znak, const zakres_t *z, int n)
 }
 
 /* ---- tryb ŚLAD (slad.S): każdy zapis/odczyt rejestrów radia, krok po kroku, binarnie przez UART ---- */
+#ifndef SLAD                            /* pio run -e zrzut: SLAD=0 (zrzut rejestrów -> wifi_tab.inc) */
 #define SLAD 1
+#endif
 void slad_start(void), slad_stop(void), slad_znak(uint32_t k);
 static volatile int nramek, nodp;
 static uint8_t mojmac[6];

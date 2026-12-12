@@ -4,6 +4,7 @@
   python3 tests/run.py                 # grupy podstawowe (~3 min)
   python3 tests/run.py ped nib         # wybrane grupy
   python3 tests/run.py --wolne         # + odśmiecanie i zanik zasilania (~10 min)
+  python3 tests/run.py siec           # Wi-Fi, HTTPS, certyfikaty (badssl.com)
   python3 tests/run.py --szybkie       # najważniejsze sprawdzenia (~3 min zamiast ~10) po każdej zmianie
   python3 tests/run.py --zapisz-wzorzec   # zapamiętaj bieżącą wydajność jako wzorzec
 
@@ -114,6 +115,10 @@ def t_ped(p, start):
     o = p.cmd(": zly 1 2 nieznane ;")
     spr("blad w definicji", "?" in o, o)
     rowne("definicja wycofana po bledzie", "?" in p.cmd("zly"), True)
+    p.cmd("new")
+    p.cmd("new")
+    rowne("ostrzezenie: nazwa przykrywa wbudowane", p.cmd("var ms").strip(), "uwaga: ms przykrywa slowo wbudowane")
+    rowne("bez ostrzezenia dla nowej nazwy", p.cmd("var mojx").strip(), "")
     p.cmd("new")
 
 
@@ -431,9 +436,29 @@ def t_zasilanie(p, start):
             stara = nowa
 
 
+def t_siec(p, start):                       # tylko na żądanie: run.py siec (Wi-Fi z wifi.cfg, internet)
+    spr("wifi j", "IP " in p.cmd("wifi j", limit=25))
+    rowne("wget t", "X25519 klucz OK" in p.cmd("wget t", limit=20), True)
+    for nazwa, url, ok in [("certyfikat dobry", "https://badssl.com/", None),
+                           ("zla nazwa hosta", "https://wrong.host.badssl.com/", "-11"),
+                           ("samopodpisany", "https://self-signed.badssl.com/", "-10"),
+                           ("nieznany korzen", "https://untrusted-root.badssl.com/", "-10")]:
+        w = p.cmd(f's" {url}" wget nip .', limit=40).strip().split()[-1]
+        if ok is None:
+            spr(nazwa, w.isdigit() and int(w) > 0, w)
+        else:
+            rowne(nazwa, w, ok)
+    p.cmd("0 tlsca")
+    w = p.cmd('s" https://self-signed.badssl.com/" wget nip .', limit=40).strip().split()[-1]
+    spr("tlsca 0: bez sprawdzania", w.isdigit() and int(w) > 0, w)
+    p.cmd("1 tlsca")
+    p.cmd("wifi 0", limit=8)
+
+
 GRUPY = [("rdzen", t_rdzen), ("ped", t_ped), ("slownik", t_slownik), ("nib", t_nib), ("asm", t_asm), ("pliki", t_pliki),
          ("kz", t_kz), ("gry", t_gry), ("nn", t_nn), ("wydajnosc", t_wydajnosc)]
 WOLNE = [("gc", t_gc), ("zasilanie", t_zasilanie)]
+NA_ZADANIE = [("siec", t_siec)]
 SZYBKIE = ["rdzen", "nib", "kz"]         # po każdej zmianie; pełny zestaw przed make flash
 
 
@@ -450,7 +475,7 @@ def sprzatnij(p):
 def main():
     global grupa
     arg = [a for a in sys.argv[1:] if not a.startswith("--")]
-    wszystkie = GRUPY + WOLNE
+    wszystkie = GRUPY + WOLNE + NA_ZADANIE
     if "--szybkie" in sys.argv:
         arg = arg or SZYBKIE
     if arg:

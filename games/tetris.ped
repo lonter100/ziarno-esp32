@@ -1,11 +1,11 @@
 ( TETRIS: a/d lub strzalki, w obrot, s w dol, spacja zrzut, q koniec )
 buf bd 200
-arr sh 7
+arr ksz 7
 arr pt 5
 var px var py var pm var pk var nk
 var sc var hi var ln var go var spd var lt var nl var dead
-$00F0 sh ! $0066 sh 4 + ! $0072 sh 8 + ! $0036 sh 12 + !
-$0063 sh 16 + ! $0071 sh 20 + ! $0074 sh 24 + !
+$00F0 ksz ! $0066 ksz 4 + ! $0072 ksz 8 + ! $0036 ksz 12 + !
+$0063 ksz 16 + ! $0071 ksz 20 + ! $0074 ksz 24 + !
 0 pt ! 40 pt 4 + ! 100 pt 8 + ! 300 pt 12 + ! 1200 pt 16 + !
 : cel loc{ x y k } x 3 * 2 + y 3 * 2 + 3 3 k box ;
 : tx loc{ s c r } begin s c@ dup while c r rot chr c 1+ to c s 1+ to s repeat drop ;
@@ -30,8 +30,8 @@ $0063 sh 16 + ! $0071 sh 20 + ! $0074 sh 24 + !
 : dpn loc{ m } 104 40 12 12 0 box
  16 [ m i >> 1 and { i 3 and 3 * 104 + i 2 >> 3 * 40 + 3 3 1 box } ] ;
 : hud sc @ 5 2 pn hi @ 5 4 pn ln @ 5 7 pn ;
-: newp nk @ pk ! 7 rnd nk ! pk @ 4 * sh + @ pm ! 3 px ! -1 py !
- nk @ 4 * sh + @ dpn
+: newp nk @ pk ! 7 rnd nk ! pk @ 4 * ksz + @ pm ! 3 px ! -1 py !
+ nk @ 4 * ksz + @ dpn
  pm @ px @ py @ fits not { 0 go ! } pm @ px @ py @ 1 dp ;
 : try loc{ m x y } m x y fits not { 0 exit }
  pm @ px @ py @ 0 dp m pm ! x px ! y py ! m x y 1 dp 1 ;

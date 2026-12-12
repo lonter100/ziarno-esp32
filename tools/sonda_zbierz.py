@@ -3,7 +3,7 @@
 Użycie: sonda_zbierz.py wynik.txt [--port /dev/ttyUSB0]"""
 import sys, time, serial
 port = sys.argv[sys.argv.index("--port") + 1] if "--port" in sys.argv else "/dev/ttyUSB0"
-s = serial.Serial(); s.port, s.baudrate, s.timeout = port, 115200, 0.1
+s = serial.Serial(); s.port, s.baudrate, s.timeout = port, 921600, 0.1   # jak CONFIG_ESP_CONSOLE_UART_BAUDRATE
 s.dtr = s.rts = True; s.open()
 s.dtr = False; time.sleep(0.1); s.dtr = True              # reset przez EN
 out, t0 = b"", time.time()

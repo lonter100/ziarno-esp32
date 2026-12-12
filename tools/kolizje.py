@@ -10,8 +10,7 @@ for f in glob.glob("src/*.S"):
     if "\nwordtab:" in s:                   # słowa PĘD (polecenia powłoki są w innej tablicy)
         w = s.split("\nwordtab:", 1)[1].split(".word   0", 1)[0]
         wb |= set(re.findall(r'CMD\s+([^,\s]+),', w)) | set(re.findall(r'CMDS\s+"([^"]+)"', w))
-# celowe: program definiuje własne słowo przed użyciem i nie potrzebuje wbudowanego
-ZNANE = {("tetris", "sh"), ("wazlib", "dot")}
+ZNANE = set()                            # (plik, nazwa) celowo przykrywające wbudowane
 zle = 0
 grupy = {}
 for f in sys.argv[1:] or sorted(glob.glob("games/*.ped")):

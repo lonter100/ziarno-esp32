@@ -2,6 +2,16 @@
 
 Newest first. Description of the current state: `README.md`.
 
+## v0.16 — safer, and easier for others
+- **TLS certificate verification** (`src/x509.S`): RSA-SHA256 chain to 8 built-in roots, CA flag on issuers, host name
+  from subjectAltName; errors -10 / -11; `tlsca 0` turns it off. Model and generator: `tools/mkca.py`. Open-Meteo,
+  adsb.fi, IMGW, met.no and GitHub pass; badssl.com wrong host, self-signed and untrusted root are rejected.
+  No validity dates (no clock). Tests: `run.py siec`.
+- **Compiler warning** when a name shadows a built-in word; `tools/kolizje.py` in `make test` and CI.
+- **Radio on another board:** `WIFI.md` — the method and the procedure; `make wifi-tab`, `make wifi-sek`, the probe
+  in two environments (`pio run -e zrzut` / `-e sonda`; both build, the procedure has not been repeated on a second board yet).
+- Radar fix: hang after the first download (`var ms`). `put.py` strips only `.ped`.
+
 ## v0.15 — faster, more memory, ECDHE
 - **KZ model in flash** (0x330000): the learned compression tables are saved once and then loaded in ~1 ms instead of
   185 ms of learning — reading a small file 221 → 44 ms. Header with checksum, dictionary version and image addresses.

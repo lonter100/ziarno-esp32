@@ -5,7 +5,7 @@ B     := build
 
 all: $(B)/ziarno.bin size
 
-$(B)/%.o: src/%.S src/ped.S src/ed.S src/pedx.S src/fs.S src/vi.S src/nib.S src/asm.S src/kz.S src/dis.S src/nn.S src/wifi.S src/wpa.S src/ip.S src/tls.S src/net.S src/x25519.S src/wifi_tab.inc src/wifi_sek.bin $(B)/kz.inc | $(B)
+$(B)/%.o: src/%.S src/ped.S src/ed.S src/pedx.S src/fs.S src/vi.S src/nib.S src/asm.S src/kz.S src/dis.S src/nn.S src/wifi.S src/wpa.S src/ip.S src/tls.S src/net.S src/x25519.S src/x509.S src/ca.inc src/wifi_tab.inc src/wifi_sek.bin $(B)/kz.inc | $(B)
 	$(TC)as --text-section-literals -I src -I $(B) -o $@ $<
 
 # słownik KZ i opisy help spakowane (tools/mkkz.py, wzorzec tools/kz.py)
@@ -36,6 +36,16 @@ test: $(B)/ziarno.bin
 	python3 tools/kolizje.py
 	python3 tests/run.py
 
+# kalibracja radia z TEJ płytki — patrz WIFI.md. Najpierw: cd sonda && pio run -e zrzut -t upload
+wifi-tab:
+	python3 tools/sonda_zbierz.py sonda/zrzut.txt --port $(PORT)
+	python3 tools/wifi_tab.py sonda/zrzut.txt src/wifi_tab.inc
+
+# najpierw: cd sonda && pio run -e sonda -t upload
+wifi-sek:
+	python3 tools/slad_zbierz.py sonda/slad.bin --port $(PORT)
+	python3 tools/wifi_sek.py sonda/slad.bin src/wifi_sek.bin
+
 test-szybki: $(B)/ziarno.bin
 	python3 tools/kolizje.py
 	python3 tests/run.py --szybkie
@@ -51,4 +61,4 @@ $(B):
 
 clean:
 	rm -rf $(B)
-.PHONY: all size run flash restore clean test test-szybki test-pelny
+.PHONY: all size run flash restore clean test test-szybki test-pelny wifi-sek wifi-tab

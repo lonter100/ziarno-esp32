@@ -147,9 +147,10 @@ myip	( -- adres ) wlasny adres po wifi j, 0 = brak polaczenia
 udp>	( bufor n adres port -- wynik ) wyslij UDP (do 200 B, port zrodlowy 4000): 0 ok, 1 brak polaczenia, 2 adresat nie odpowiada (ARP), 3 zajete
 udp<	( bufor -- n ) odebrany datagram do bufora (do 200 B), -1 gdy nic nie ma; nadawca: udpod
 udpod	( -- adres port ) nadawca ostatniego datagramu z udp<
-wget	wget URL  pobierz http:// albo https:// (TLS 1.2 ECDHE X25519 lub RSA, AES-GCM; podpis serwera sprawdzany, certyfikat nie - patrz tlspin), wypisz kod i tresc; wget t = test kryptografii; slowo PED: ( url -- adres n ) tresc w pamieci do nastepnego wget, n < 0 blad: -1 brak sieci, -2 DNS, -3 TCP, -4 TLS, -5 czas, -6 zajete, -7 pliki, -8 adres, -9 inny klucz niz tlspin, -kod HTTP
+wget	wget URL  pobierz http:// albo https:// (TLS 1.2 ECDHE X25519 lub RSA, AES-GCM; certyfikat sprawdzany - patrz tlsca, tlspin), wypisz kod i tresc; wget t = test kryptografii; slowo PED: ( url -- adres n ) tresc w pamieci do nastepnego wget, n < 0 blad: -1 brak sieci, -2 DNS, -3 TCP, -4 TLS, -5 czas, -6 zajete, -7 pliki, -8 adres, -9 tlspin, -10 -11 tlsca, -kod HTTP
 tlspin	( adres | 0 -- ) przypnij klucz serwera dla nastepnego polaczenia HTTPS: 32 B SHA-256 modulu RSA (jak z tlskey); inny klucz = blad -9 przed wyslaniem zapytania
 tlskey	( -- adres ) 32 B SHA-256 klucza RSA ostatniego serwera HTTPS (do tlspin)
+tlsca	( 1|0 -- ) 1: sprawdzaj certyfikat HTTPS (domyslnie; -10 lancuch, -11 nazwa), 0: nie
 sh	( napis -- ) wykonaj polecenie powloki, np. s" wifi j" sh
 fread	( bufor napis -- n ) wczytaj plik, -1 gdy brak
 fwrite	( bufor n napis -- ) zapisz plik

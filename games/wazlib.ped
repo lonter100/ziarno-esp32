@@ -13,11 +13,11 @@ var qh var qt
  d 3 = { 1- 15 and }
  5 << or ;
 : cel loc{ c k } c 31 and 4 * c 5 >> 4 * 4 4 k box ;
-: dot loc{ c } c 31 and 4 * 1+ c 5 >> 4 * 1+ 2 2 1 box ;
+: kro loc{ c } c 31 and 4 * 1+ c 5 >> 4 * 1+ 2 2 1 box ;
 : hc hd @ 4 * bd + @ ;
 : tail hd @ ln @ - 1+ 511 and 4 * bd + @ ;
 : food begin 512 rnd dup g + c@ while drop repeat
- dup fd ! dot ;
+ dup fd ! kro ;
 : dist loc{ c } c 31 and fd @ 31 and - abs
  dup 32 swap - min
  c 5 >> fd @ 5 >> - abs dup 16 swap - min + ;

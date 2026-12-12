@@ -28,7 +28,7 @@ full screen in 23 ms); console on UART0 at 115200. Toolchain: `~/.platformio/pac
 
 **The Wi-Fi start sequence `src/wifi_sek.bin` contains radio calibration values recorded on one particular board** (see
 [Wi-Fi without libraries](#wi-fi-without-libraries)). It may work on another ESP32, but if the radio does not come up,
-record your own trace with `sonda/`.
+record your own calibration and trace: step by step in [`WIFI.md`](WIFI.md).
 
 ## Building, running, testing
     make              # build/ziarno.bin + section sizes
@@ -45,11 +45,12 @@ Default serial port: `/dev/ttyUSB0` (`make PORT=...`).
 
 Tools (`tools/`): `term.py` terminal (Ctrl+] quits), `put.py file…` uploads files to the board,
 `get.py file [--do local]` downloads a file from the board (shell command `tx`),
-`kolizje.py` finds names in `games/` that shadow built-in words (e.g. `var ms` breaks `30 ms`; run by `make test`),
+`kolizje.py` finds names in `games/` that shadow built-in words (e.g. `var ms` breaks `30 ms`; run by `make test`;
+the on-board compiler warns too: "uwaga: ms przykrywa slowo wbudowane"), `mkca.py` trusted TLS roots + reference verifier,
 `kz.py c|d in out` compression bit-exact with the board, `wyrownaj.py` aligns `call0` targets between `.text` and `.t2`
 (run it when the linker reports "misaligned call target"), `mkkz.py` (called by `make`) packs the dictionary and `help` texts
 into the image, `mkfont.py` font converter.
-Tests (`tests/`): `run.py [groups] [--szybkie] [--wolne] [--zapisz-wzorzec]`, groups: `rdzen ped slownik nib asm pliki kz gry wydajnosc gc zasilanie`.
+Tests (`tests/`): `run.py [groups] [--szybkie] [--wolne] [--zapisz-wzorzec]`; `run.py siec` — Wi-Fi, HTTPS and certificates (badssl.com), groups: `rdzen ped slownik nib asm pliki kz gry wydajnosc gc zasilanie`.
 They write only `_t*` files and delete them at the end. Performance baseline: `tests/wydajnosc.json`.
 
 ## Shell
@@ -279,9 +280,13 @@ Headless test (30 years): 8200 residents, 4500 jobs, all buildings (720 tiles) p
   `udp>` `udp<` `udpod` `ip` `ip.` `myip`; group key renewal);
 - `wget`: one download at a time, HTTP/1.0, and HTTPS with TLS 1.2: `ECDHE-RSA-AES128-GCM-SHA256`
   (X25519, forward secrecy; the server's signature over the key is checked) or `RSA-AES128-GCM-SHA256`;
-  body up to 29 KB, URL path up to 383 characters. **The certificate chain is not verified** (no CA store).
-  Instead you can pin a server key: after a download `tlskey ( -- addr )` gives the SHA-256 of its RSA modulus,
-  and `addr tlspin` requires that key on the next `wget` (another key → error -9). No TCP server. No Bluetooth.
+  body up to 29 KB, URL path up to 383 characters. **The certificate is verified** (`src/x509.S`): an RSA-SHA256
+  signature chain to one of 8 built-in roots (`tools/mkca.py` → `src/ca.inc`: ISRG X1, GTS R1, DigiCert G2,
+  HARICA 2021, GlobalSign R3, USERTrust, Amazon 1, Microsoft 2017), the CA flag on issuers, and the host name in
+  subjectAltName (`*.` = one label). Errors: -10 chain, -11 name. **Validity dates are not checked** (the board has
+  no trusted clock) and ECDSA certificates are not supported (the server must have an RSA certificate).
+  `0 tlsca` turns verification off. You can also pin a key: after a download `tlskey ( -- addr )` gives the
+  SHA-256 of the RSA modulus, `addr tlspin` requires it on the next `wget` (another key → -9). No TCP server. No Bluetooth.
 
 ## Wi-Fi without libraries
 The ESP32 radio is undocumented; Espressif brings it up with closed-source libraries.
@@ -300,7 +305,8 @@ ZIARNO does not contain that code — it only reproduces its **effects**:
 Receive pitfalls: the exact frame length is `sig_len` (RX header, word 6) − 4, not the length
 from the DMA descriptor; bit 16 in 0x3FF73800/04 makes the MAC drop encrypted unicast.
 The MAC does not fill the descriptor ring in order — ready frames have to be searched for in the whole ring.
-The sequence contains calibration values of **one specific** board; on another board you may need to record your own trace.
+The sequence contains calibration values of **one specific** board; on another board record your own:
+see [`WIFI.md`](WIFI.md) (`make wifi-tab`, `make wifi-sek`).
 
 | command | |
 |---|---|
@@ -321,7 +327,7 @@ certificate (searching for the rsaEncryption OID), X25519 (Montgomery ladder, 8�
 (32-bit words, `mull`/`muluh`), PRF/HMAC/SHA-256 in software, AES-GCM (bitwise GHASH);
 records decrypted on the fly in 16-byte blocks with tag verification, the server's Finished
 checked before the request is sent.
-`wget` error codes: -1 no network, -2 DNS, -3 TCP, -4 TLS, -5 timeout, -6 busy, -7 KZ running, -8 bad URL, -9 pinned key mismatch, -NNN HTTP status.
+`wget` error codes: -1 no network, -2 DNS, -3 TCP, -4 TLS, -5 timeout, -6 busy, -7 KZ running, -8 bad URL, -9 pinned key mismatch, -10 untrusted certificate chain, -11 certificate for another name, -NNN HTTP status.
 Example: `wget https://opendata.adsb.fi/api/v2/lat/52.2297/lon/21.0122/dist/25` — ~0.6 s.
 
 ## License

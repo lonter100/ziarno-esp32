@@ -13,7 +13,7 @@ s.dtr = s.rts = True; s.open()
 for src in argv:
     data = open(src, "rb").read().replace(b"\r\n", b"\n")
     assert len(data) <= 16256, f"{src}: {len(data)} B > 16256"
-    n = name or os.path.splitext(os.path.basename(src))[0]
+    b = os.path.basename(src); n = name or (b[:-4] if b.endswith(".ped") else b)
     s.write(b"\x03\r"); time.sleep(0.3)          # przerwij program / wyczyść linię
     s.reset_input_buffer()
     s.write(f"rx {n} {len(data)}\r".encode()); time.sleep(0.15)

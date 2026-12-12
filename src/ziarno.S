@@ -2445,7 +2445,7 @@ iomux_tab:
         .byte 0x78,0x7c,0x80,0x8c,0x90,0x24,0x28,0x2c,0,0
         .byte 0,0,0x1c,0x20,0x14,0x18,0x04,0x08,0x0c,0x10
 
-s_banner: .asciz "ZIARNO v0.14\n"
+s_banner: .asciz "ZIARNO v0.15\n"
 s_rst:    .asciz "restart: "
 s_noauto: .asciz "autostart pominiety\n"
 s_rstk:   .asciz "kod "
